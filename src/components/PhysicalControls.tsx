@@ -45,6 +45,8 @@ const companionModes = () =>
 /** Companion-robot features that are all plain on/off switches. */
 const COMPANION_SWITCHES = ["pictureTaking", "snapshots", "talk"] as const;
 
+const DELETE_IMAGE_TARGETS = ["oldest", "newest", "random"] as const;
+
 export function PhysicalControls({
   controls,
   deviceType,
@@ -348,6 +350,20 @@ export function PhysicalControls({
             disabled={sending}
             onSubmit={(imageUrl) => send("uploadImage", { imageUrl })}
           />
+          <ButtonSection title={t("control.deleteImage")}>
+            {DELETE_IMAGE_TARGETS.map((which) => (
+              <ActionButton
+                key={which}
+                onClick={() => {
+                  if (window.confirm(t("control.deleteImageConfirm")))
+                    send("deleteImage", which);
+                }}
+                disabled={sending}
+              >
+                {t(`control.deleteImage.${which}`)}
+              </ActionButton>
+            ))}
+          </ButtonSection>
         </>
       )}
 
