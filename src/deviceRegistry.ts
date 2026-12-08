@@ -128,17 +128,20 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
 };
 
 /** Robot vacuum models whose deviceType does not contain "vacuum". */
-const VACUUM_MODELS = ["k10", "k11", "k20", "s10", "s20"];
+const VACUUM_MODELS = ["k10", "k11", "k20", "s10", "s20", "s30"];
 
 /**
  * Vacuum models speaking the newer startClean/pause command set instead of
  * start/stop. "combo" covers the K10+ Pro Combo, which shares the K10+ name but
  * not its command set.
  */
-const ADVANCED_VACUUM_MODELS = ["s10", "s20", "k20", "k11", "combo"];
+const ADVANCED_VACUUM_MODELS = ["s10", "s20", "s30", "k20", "k11", "combo"];
 
-/** Vacuums with a water base: only these accept a mop moisture level. */
-const MOPPING_VACUUM_MODELS = ["s10", "s20"];
+/** Vacuums with a water base: only these mop, and wash and dry their own mop. */
+const MOPPING_VACUUM_MODELS = ["s10", "s20", "s30"];
+
+/** Only the S30 also empties its dustbin through selfClean. */
+const DUSTBIN_VACUUM_MODELS = ["s30"];
 
 /** Only the addressable lights document setLightEffect. */
 const LIGHT_EFFECT_MODELS = ["rgbic", "outdoor lights"];
@@ -246,11 +249,13 @@ export interface VacuumProfile {
   advanced: boolean;
   /** Cleaning modes accepted by startClean; empty for the start/stop models. */
   modes: string[];
-  /** Only models with a water base accept a mop moisture level... */
+  /** Whether startClean takes a mop moisture level. */
   mopping: boolean;
-  /** ...or can wash and dry their own mop. */
-  selfClean: boolean;
+  /** i18n keys of the selfClean modes; mode n is at index n - 1. */
+  selfCleanModes: string[];
 }
+
+const SELF_CLEAN_MODES = ["control.washMop", "control.dryMop", "control.stop"];
 
 /** The command set this vacuum model understands. */
 export function getVacuumProfile(deviceType: string): VacuumProfile {
@@ -262,7 +267,7 @@ export function getVacuumProfile(deviceType: string): VacuumProfile {
       advanced: false,
       modes: [],
       mopping: false,
-      selfClean: false,
+      selfCleanModes: [],
     };
   }
   const mopping = matchesModel(deviceType, MOPPING_VACUUM_MODELS);
@@ -273,7 +278,11 @@ export function getVacuumProfile(deviceType: string): VacuumProfile {
     // The water-base models mop in the same pass; the others swap in a mop.
     modes: mopping ? ["sweep", "sweep_mop"] : ["sweep", "mop"],
     mopping,
-    selfClean: mopping,
+    selfCleanModes: !mopping
+      ? []
+      : matchesModel(deviceType, DUSTBIN_VACUUM_MODELS)
+        ? [...SELF_CLEAN_MODES, "control.emptyDustbin"]
+        : SELF_CLEAN_MODES,
   };
 }
 

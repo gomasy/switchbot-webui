@@ -97,17 +97,13 @@ export function VacuumControls({ deviceType, send, sending }: Props) {
         </ControlSection>
       )}
 
-      {profile.selfClean && (
+      {profile.selfCleanModes.length > 0 && (
         <ButtonSection title={t("control.selfClean")}>
-          <ActionButton onClick={() => send("selfClean", 1)} disabled={sending}>
-            {t("control.washMop")}
-          </ActionButton>
-          <ActionButton onClick={() => send("selfClean", 2)} disabled={sending}>
-            {t("control.dryMop")}
-          </ActionButton>
-          <ActionButton onClick={() => send("selfClean", 3)} disabled={sending}>
-            {t("control.stop")}
-          </ActionButton>
+          {profile.selfCleanModes.map((key, i) => (
+            <ActionButton key={key} onClick={() => send("selfClean", i + 1)} disabled={sending}>
+              {t(key)}
+            </ActionButton>
+          ))}
         </ButtonSection>
       )}
 
