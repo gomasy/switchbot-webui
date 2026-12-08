@@ -23,6 +23,7 @@ export type DeviceCategory =
   | "camera"
   | "motionCamera"
   | "doorbell"
+  | "motionDoorbell"
   | "remote"
   | "hub"
   | "humidifier"
@@ -99,7 +100,9 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
   camera: { icon: "📷", controls: [] },
   // Cameras whose motion detection the API can switch.
   motionCamera: { icon: "📷", controls: ["motionDetection"] },
-  doorbell: { icon: "🔔", controls: ["motionDetection"] },
+  doorbell: { icon: "🔔", controls: [] },
+  // Doorbells whose motion detection the API can switch.
+  motionDoorbell: { icon: "🔔", controls: ["motionDetection"] },
   remote: { icon: "📱", controls: [] },
   hub: { icon: "📡", controls: [] },
   humidifier: { icon: "💧", controls: ["power", "humidity"] },
@@ -159,6 +162,7 @@ const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["motion"], "motion"],
   [["contact"], "contact"],
   [["keypad"], "keypad"],
+  [["video doorbell"], "motionDoorbell"],
   [["doorbell"], "doorbell"],
   [["water detector", "water leak"], "water"],
   [["solar pan/tilt cam"], "motionCamera"],
