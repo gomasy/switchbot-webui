@@ -54,10 +54,7 @@ export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T
   if (typeof status.online === "boolean") {
     status.onlineStatus = status.online ? "online" : "offline";
   }
-  if (
-    typeof status.status === "number" &&
-    status.deviceType?.toLowerCase().includes("water")
-  ) {
+  if (typeof status.status === "number" && getCategory(status.deviceType) === "water") {
     status.waterDetected = status.status === 1;
   }
   return status;

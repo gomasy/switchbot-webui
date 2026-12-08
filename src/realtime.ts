@@ -42,7 +42,7 @@ const STRING_FIELDS = [
   "chargingStatus",
   "isStuck",
 ];
-const BOOLEAN_FIELDS = ["moveDetected", "drying", "calibrate", "group", "moving", "online"];
+const BOOLEAN_FIELDS = ["moveDetected", "drying", "calibrate", "moving", "online"];
 /** Fields the API reports in more than one shape, so they are copied as-is. */
 const ANY_FIELDS = ["mode", "childLock"];
 /** Webhook names for fields the status API spells differently. */

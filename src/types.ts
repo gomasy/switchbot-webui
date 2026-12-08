@@ -53,11 +53,8 @@ export interface DeviceStatus {
   /** Blind Tilt's opening direction, which its setPosition parameter needs. */
   direction?: string;
   calibrate?: boolean;
-  group?: boolean;
   moving?: boolean;
   nebulizationEfficiency?: number;
-  auto?: boolean;
-  lackWater?: boolean;
   workingStatus?: string;
   taskType?: string;
   onlineStatus?: string;
