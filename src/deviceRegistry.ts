@@ -130,11 +130,7 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
 /** Robot vacuum models whose deviceType does not contain "vacuum". */
 const VACUUM_MODELS = ["k10", "k11", "k20", "s10", "s20", "s30"];
 
-/**
- * Vacuum models speaking the newer startClean/pause command set instead of
- * start/stop. "combo" covers the K10+ Pro Combo, which shares the K10+ name but
- * not its command set.
- */
+/** Vacuums using startClean/pause rather than start/stop ("combo": the K10+ Pro Combo). */
 const ADVANCED_VACUUM_MODELS = ["s10", "s20", "s30", "k20", "k11", "combo"];
 
 /** Vacuums with a water base: only these mop, and wash and dry their own mop. */
@@ -152,10 +148,8 @@ function matchesModel(deviceType: string, models: string[]): boolean {
 }
 
 /**
- * deviceType substrings mapped to a category, in priority order. Order is the
- * whole specification: several product names contain another product's name
- * ("Smart Radiator Thermostat" contains "thermo", "Blind Tilt" contains
- * "blind"), so the more specific pattern has to come first.
+ * deviceType substrings mapped to a category. The first match wins, so a name
+ * containing another's ("Blind Tilt" contains "blind") must come first.
  */
 const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["thermostat"], "thermostat"],
@@ -191,8 +185,7 @@ const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["curtain", "blind"], "curtain"],
   [["lock"], "lock"],
   [["climate panel", "mindclip"], "sensorOnly"],
-  // The evaporative models report deviceType "Humidifier2" and take a very
-  // different setMode payload than the original Humidifier.
+  // The evaporative "Humidifier2" takes a different setMode payload.
   [["humidifier2"], "humidifier2"],
   [["humidifier"], "humidifier"],
   [["purifier"], "purifier"],
@@ -233,11 +226,7 @@ export function isHub(deviceType: string): boolean {
   return getCategory(deviceType) === "hub";
 }
 
-/**
- * Whether turnOn/turnOff drive this device, which is what a card's toggle sends.
- * A dual-channel light has no plain power control of its own, but the pair still
- * switches both channels at once.
- */
+/** Whether turnOn/turnOff drive this device; on a dual light they switch both channels. */
 export function hasPowerCommand(deviceType: string): boolean {
   return getControls(deviceType).some((c) => c === "power" || c === "dualLight");
 }
@@ -367,10 +356,7 @@ export function getFanProfile(deviceType: string): FanProfile {
   };
 }
 
-/**
- * The parameter shape `setPosition` expects. Curtains address a motor within a
- * group and pick a movement mode; everything else takes a bare percentage.
- */
+/** `setPosition`'s parameter: "index,mode,position" for curtains, else a percentage. */
 export function formatPosition(
   category: DeviceCategory,
   position: number,
@@ -378,10 +364,7 @@ export function formatPosition(
   return category === "curtain" ? `0,ff,${position}` : `${position}`;
 }
 
-/**
- * The control layout an infrared remote gets. Coarser than the icon categories
- * above: everything with transport controls and a volume rocker is one `player`.
- */
+/** The control layout an infrared remote gets; coarser than the icon categories. */
 export type RemoteKind =
   | "airConditioner"
   | "tv"
@@ -393,17 +376,11 @@ export type RemoteKind =
 
 export interface RemoteProfile {
   kind: RemoteKind;
-  /**
-   * A DIY remote replays codes its owner recorded button by button, so it has
-   * none of the extras its kind normally documents — only the recorded buttons.
-   */
+  /** A DIY remote has only the buttons its owner recorded. */
   diy: boolean;
 }
 
-/**
- * remoteType substrings mapped to a remote kind. No SwitchBot remote type
- * matches two of these rows today; the order fixes what happens if one ever does.
- */
+/** remoteType substrings mapped to a remote kind; the first match wins. */
 const REMOTE_PATTERNS: [string[], RemoteKind][] = [
   [["air conditioner"], "airConditioner"],
   [["tv", "iptv", "streamer", "set top box"], "tv"],
@@ -414,8 +391,7 @@ const REMOTE_PATTERNS: [string[], RemoteKind][] = [
 
 export function getRemoteProfile(remoteType: string): RemoteProfile {
   const rt = remoteType.toLowerCase();
-  // "Others" is the API's own escape hatch: no command set at all, just a name
-  // the user types. A DIY variant of it would mean nothing.
+  // "Others" has no command set, just names the user types.
   if (rt === "others") return { kind: "others", diy: false };
   const diy = rt.startsWith("diy");
   for (const [patterns, kind] of REMOTE_PATTERNS) {

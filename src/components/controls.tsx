@@ -175,10 +175,7 @@ export function SegmentControl<T extends string | number>({
   );
 }
 
-/**
- * A one-line form for commands whose parameter is free text the API cannot
- * enumerate for us — a user-defined remote button, a custom display message.
- */
+/** A one-line form for a free-text command parameter. */
 export function TextCommandForm({
   title,
   placeholder,
@@ -222,10 +219,7 @@ export function TextCommandForm({
   );
 }
 
-/**
- * A two-button on/off pair. The button matching the current state is
- * highlighted; when the state is unknown, neither is.
- */
+/** An on/off pair highlighting the current state; neither when unknown. */
 export function OnOffButtons({
   on,
   onSelect,

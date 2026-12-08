@@ -17,9 +17,7 @@ export interface DeviceStatus {
   deviceId: string;
   deviceType: string;
   hubDeviceId: string;
-  /** On/off state. Metering devices report watts here; `normalizeDeviceStatus`
-   *  moves that to `weight`, so by the time a status reaches the UI this is
-   *  only ever a state string. */
+  /** On/off state; `normalizeDeviceStatus` moves a metering device's watts to `weight`. */
   power?: string;
   temperature?: number;
   humidity?: number;
@@ -62,7 +60,7 @@ export interface DeviceStatus {
   waterBaseBattery?: number;
   CO2?: number;
   lightLevel?: number;
-  /** Numeric on climate panels, but "bright"/"dim" on motion/contact sensors. */
+  /** A device-specific integer, but a string on circulator fans and companions. */
   mode?: number | string;
   fanSpeed?: number;
   nightStatus?: string;

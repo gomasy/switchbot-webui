@@ -40,8 +40,7 @@ export function DeviceDetail({
     };
   }, []);
 
-  // Only the first fetch draws the spinner; the refetch after a command would
-  // otherwise blank the panel out from under the control being used.
+  // Only the first fetch shows the spinner, so a refetch doesn't blank the panel.
   const fetchStatus = useCallback(async () => {
     if (isInfrared) return;
     const result = await refresh();
@@ -56,10 +55,7 @@ export function DeviceDetail({
     fetchStatus();
   }, [fetchStatus]);
 
-  // A realtime webhook already carries the change — including a color <-> color
-  // temperature switch the eventually-consistent refetch would lag — so drop the
-  // pending fallback refetch and save its daily-quota cost. Folding the update
-  // into the status itself is useLiveStatus's job.
+  // A webhook already carries the change: drop the fallback refetch and its quota cost.
   useEffect(() => {
     if (externalStatus) clearTimeout(refetchTimer.current);
   }, [externalStatus]);
@@ -73,9 +69,7 @@ export function DeviceDetail({
     if (!isInfrared) {
       clearTimeout(refetchTimer.current);
       if (realtime && version() !== versionBeforeSend) return true;
-      // With realtime on the webhook drives the update and this is only a
-      // fallback, so the delay gives the webhook time to land and cancel it.
-      // Without realtime it is the only update path, so fire it promptly.
+      // With realtime this is a fallback the webhook can cancel; without, the only path.
       refetchTimer.current = setTimeout(fetchStatus, realtime ? 5000 : 1000);
     }
     return true;

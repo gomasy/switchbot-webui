@@ -2,11 +2,7 @@ import { getCategory } from "./deviceRegistry";
 import { t } from "./i18n";
 import type { DeviceStatus } from "./types";
 
-/**
- * State fields SwitchBot reports with inconsistent casing: the status API
- * answers "ON"/"LOCKED" for some device types while webhooks answer "on".
- * Everything downstream compares against the lowercase form.
- */
+/** State fields whose casing differs between the status API ("ON") and webhooks ("on"). */
 const LOWERCASED_FIELDS = [
   "power",
   "lockState",
@@ -33,11 +29,8 @@ function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
 /** Normalize device-specific API fields into the common fields rendered by the UI. */
 export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T): T {
   normalizeStatusCase(status);
-  // Metering devices (plugs, relays) report instantaneous watts in `power`
-  // rather than an on/off state; move it to `weight` so `power` holds a state
-  // everywhere downstream. Deleting rather than clearing matters: these statuses
-  // get spread over one another, and an explicit `undefined` would erase a good
-  // value from an earlier update.
+  // Metering devices report watts in `power`; move them to `weight`. Delete, not
+  // clear: statuses are spread over one another, and `undefined` would erase one.
   const raw = status as { power?: unknown; weight?: number };
   if (typeof raw.power === "number") {
     if (typeof raw.weight !== "number") raw.weight = raw.power;
@@ -81,30 +74,18 @@ function isEnabled(value: boolean | number | string): boolean {
   return state === "on" || state === "true";
 }
 
-/**
- * The child lock, reported as a boolean, a 0/1 integer or an "on"/"off" string
- * depending on the device family. Undefined when unreported, which the on/off
- * buttons render as "neither selected".
- */
+/** The child lock as a boolean, or undefined when unreported. */
 export function childLockOf(status: DeviceStatus | null): boolean | undefined {
   const lock = status?.childLock;
   return lock === undefined ? undefined : isEnabled(lock);
 }
 
-/**
- * True when anything on the device is on. A dual-channel light reports
- * "partial" while only one of its two channels is lit, and turnOff is what
- * takes it from there to fully off.
- */
+/** True when anything is on, including a dual light's "partial". */
 export function isAnyPowerOn(status: DeviceStatus | null | undefined): boolean {
   return status?.power === "on" || status?.power === "partial";
 }
 
-/**
- * `mode` is an integer whose meaning is device-specific (a plain string on the
- * circulator fans). Labels for the scales we know; anything else is shown as the
- * API reported it rather than as a meaningless number.
- */
+/** Labels for the numeric `mode` scales we know; other values are shown as reported. */
 const NUMERIC_MODES: Partial<Record<string, string[]>> = {
   purifier: ["purifier.normal", "purifier.auto", "purifier.sleep", "purifier.pet"],
   humidifier2: [
@@ -132,8 +113,7 @@ function modeLabel(status: DeviceStatus): string | null {
   const mode = status.mode;
   if (mode === undefined) return null;
   if (typeof mode === "string") {
-    // Fan modes have labels; anything else (a companion robot's state, say) is
-    // shown as reported rather than as an untranslated key.
+    // Fan modes have labels; other strings (a companion's state) are shown as is.
     const key = `wind.${mode}`;
     const label = t(key);
     return label === key ? mode : label;
@@ -212,7 +192,7 @@ export function buildStatusItems(status: DeviceStatus | null): StatusItem[] {
   if (typeof status.voltage === "number")
     add(t("status.voltage"), `${status.voltage}V`);
   if (typeof status.electricCurrent === "number")
-    // Reported in milliamperes; trailing zeros are dropped by Number().
+    // Reported in mA.
     add(
       t("status.current"),
       `${Number((status.electricCurrent / 1000).toFixed(3))}A`,
@@ -222,7 +202,7 @@ export function buildStatusItems(status: DeviceStatus | null): StatusItem[] {
   if (typeof status.electricityOfDay === "number")
     add(t("status.usageToday"), `${status.electricityOfDay} min`);
   if (typeof status.usedElectricity === "number")
-    // Reported in watt-minutes, which is not a unit anyone reads meters in.
+    // Reported in watt-minutes.
     add(
       t("status.energyToday"),
       `${Number((status.usedElectricity / 60).toFixed(1))}Wh`,
@@ -307,8 +287,7 @@ export function latestImageUrl(status: DeviceStatus | null): string | null {
 
 export function deviceColorToHex(color: string): string {
   const [r, g, b] = color.split(":").map(Number);
-  // Clamp to a valid byte (and coerce NaN to 0) so the result is always a
-  // well-formed hex color; an invalid value silently resets <input type="color">.
+  // An invalid value silently resets <input type="color">, so clamp and coerce NaN.
   const hex = (n: number) =>
     Math.max(0, Math.min(255, Math.round(n) || 0))
       .toString(16)

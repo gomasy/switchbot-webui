@@ -50,22 +50,14 @@ const RENAMED_FIELDS: [string, string][] = [
   ["colorLightPowerState", "colorLightPower"],
   ["colorLightColor", "colorLightRGB"],
 ];
-/**
- * A dual-channel light reports its main channel under the plain light field
- * names in webhooks, but under mainLight* in the status API. Rename them so
- * both paths feed the same controls.
- */
+/** A dual light's main channel: plain light names in webhooks, mainLight* in the status API. */
 const MAIN_LIGHT_FIELDS: [string, string][] = [
   ["power", "mainLightPower"],
   ["brightness", "mainLightBrightness"],
   ["colorTemperature", "mainLightColorTemp"],
 ];
 
-/**
- * Map a SwitchBot webhook `context` onto the DeviceStatus fields the UI renders.
- * Payloads vary by device type, so every field is copied only when present.
- * Returns null when the device can't be identified.
- */
+/** Map a webhook `context` onto DeviceStatus; null when the device can't be identified. */
 export function normalizeWebhook(ctx: Record<string, unknown>): StatusUpdate | null {
   const deviceId = typeof ctx.deviceMac === "string" ? ctx.deviceMac : null;
   if (!deviceId) return null;
@@ -90,14 +82,11 @@ export function normalizeWebhook(ctx: Record<string, unknown>): StatusUpdate | n
     if (ctx[from] !== undefined) sink[to] = ctx[from];
   }
 
-  // Webhooks name it powerState; a few payloads use power. Prefer powerState
-  // when it is present, and leave a numeric power to normalizeDeviceStatus,
-  // which knows it is a wattage rather than a state.
+  // Prefer powerState; a numeric power is a wattage, left to normalizeDeviceStatus.
   const power = ctx.powerState !== undefined ? ctx.powerState : ctx.power;
   if (typeof power === "string" || typeof power === "number") sink.power = power;
 
-  // Done after `power` is resolved above, since the main light's state arrives
-  // as the payload's plain powerState.
+  // After `power` is resolved: the main light's state arrives as powerState.
   if (getCategory(out.deviceType) === "dualLight") {
     for (const [from, to] of MAIN_LIGHT_FIELDS) {
       if (sink[from] !== undefined) {
@@ -112,8 +101,7 @@ export function normalizeWebhook(ctx: Record<string, unknown>): StatusUpdate | n
   } else if (typeof ctx.detectionState === "string") {
     const detected = ctx.detectionState === "DETECTED";
     const category = getCategory(out.deviceType);
-    // The Presence Sensor reports occupancy, which its status API calls
-    // Detected; every other sensor reporting this field means motion.
+    // The Presence Sensor's status API calls occupancy Detected; elsewhere this is motion.
     if (category === "presence") out.Detected = detected;
     // The Solar Pan/Tilt Cam never reports NOT_DETECTED; don't latch motion.
     else if (category !== "motionCamera") out.moveDetected = detected;
@@ -124,11 +112,7 @@ export function normalizeWebhook(ctx: Record<string, unknown>): StatusUpdate | n
 
 const MAX_BACKOFF_MS = 30_000;
 
-/**
- * Keep a WebSocket to `/ws` open while `enabled`, delivering each normalized
- * update to `onUpdate`. Reconnects with exponential backoff so transient drops
- * (sleep/wake, network blips) recover on their own.
- */
+/** Keep a WebSocket to `/ws` open while `enabled`, reconnecting with exponential backoff. */
 export function useRealtime(
   enabled: boolean,
   onUpdate: (update: StatusUpdate) => void,
@@ -151,14 +135,12 @@ export function useRealtime(
     const connect = () => {
       if (stopped) return;
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      // Bind handlers to this socket, not to the mutable `socket` slot, so a
-      // late event from a replaced socket cannot close its successor.
+      // Bind to this socket so a late event from a replaced one can't close its successor.
       const ws = new WebSocket(`${proto}://${location.host}/ws`);
       socket = ws;
 
       ws.onopen = () => {
-        // Events are dropped while disconnected, so a resumed connection has
-        // to re-read every status rather than trust what is on screen.
+        // Events were dropped while disconnected, so re-read every status.
         if (needsResync) onReconnectRef.current();
         needsResync = false;
         attempt = 0;
@@ -176,8 +158,7 @@ export function useRealtime(
         needsResync = true;
         const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
         attempt += 1;
-        // Jitter: a server restart drops every client at once, and without it
-        // they would all come back in the same instant, again and again.
+        // Jitter, so clients dropped together by a restart don't reconnect in lockstep.
         timer = window.setTimeout(connect, delay * (0.5 + Math.random() * 0.5));
       };
       ws.onerror = () => ws.close();
