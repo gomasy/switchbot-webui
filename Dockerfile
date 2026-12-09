@@ -1,4 +1,4 @@
-FROM node:26.14.0-alpine AS frontend
+FROM node:26.15.0-alpine AS frontend
 ARG GIT_HASH=unknown
 ARG BUILD_DATE=
 ENV GIT_HASH=$GIT_HASH BUILD_DATE=$BUILD_DATE
