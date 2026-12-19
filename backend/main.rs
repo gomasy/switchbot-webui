@@ -89,7 +89,7 @@ fn env_parsed<T: std::str::FromStr>(name: &str, default: T) -> T {
 
 struct CacheEntry {
     fetched: Instant,
-    body: Vec<u8>,
+    body: Bytes,
 }
 
 /// Cache slot for one device. The generation outlives the body: it keeps
@@ -424,19 +424,18 @@ fn command_cache_key(method: &Method, path: &str) -> Option<String> {
     device_route_key(method, path, Method::POST, "/commands")
 }
 
-/// True when a SwitchBot response body reports success (statusCode 100),
-/// used to avoid caching transient errors such as rate-limit responses.
-fn body_status_ok(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(bytes)
-        .ok()
-        .and_then(|v| v.get("statusCode").and_then(|s| s.as_u64()))
-        == Some(100)
+/// The `statusCode` field of a SwitchBot response body; 100 means success.
+fn status_code(body: &[u8]) -> Option<u64> {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()?
+        .get("statusCode")?
+        .as_u64()
 }
 
 /// Result of a status-cache lookup: either a body that can be served as-is, or
 /// the generation a fresh response must still match before it may be stored.
 enum CacheLookup {
-    Hit(Vec<u8>),
+    Hit(Bytes),
     Miss(u64),
 }
 
@@ -501,7 +500,7 @@ fn lookup_status(state: &AppState, key: &str, ttl: Duration) -> CacheLookup {
 
 /// Store a fetched status, unless the device was invalidated while the request
 /// was in flight — that response predates the change and must not be cached.
-fn store_status(state: &AppState, key: &str, generation: u64, body: Vec<u8>) {
+fn store_status(state: &AppState, key: &str, generation: u64, body: Bytes) {
     let mut cache = lock(&state.status_cache);
     if let Some(slot) = slot_mut(&mut cache, key)
         && slot.generation == generation
@@ -523,7 +522,7 @@ struct PendingFetch {
 }
 
 enum StatusSource {
-    Cached(Vec<u8>),
+    Cached(Bytes),
     Upstream(PendingFetch),
 }
 
@@ -600,31 +599,28 @@ async fn api_proxy(State(state): State<Arc<AppState>>, req: Request<Body>) -> Re
         rb = rb.body(body_bytes);
     }
 
-    match rb.send().await {
-        Ok(resp) => {
-            let status = resp.status();
-            match resp.bytes().await {
-                Ok(bytes) => {
-                    // Transient failures (rate limits, upstream errors) must
-                    // neither be cached nor treated as a state change.
-                    if status == StatusCode::OK && body_status_ok(&bytes) {
-                        if let Some(key) = invalidate_key {
-                            invalidate_status(&state, &key);
-                        }
-                        if let Some(fetch) = &pending {
-                            store_status(&state, &fetch.key, fetch.generation, bytes.to_vec());
-                        }
-                    }
-                    json_response(status, bytes)
-                }
-                Err(_) => error_response(StatusCode::BAD_GATEWAY),
-            }
-        }
+    let resp = match rb.send().await {
+        Ok(resp) => resp,
         Err(e) => {
             eprintln!("Proxy error: {e}");
-            error_response(StatusCode::BAD_GATEWAY)
+            return error_response(StatusCode::BAD_GATEWAY);
+        }
+    };
+    let status = resp.status();
+    let Ok(bytes) = resp.bytes().await else {
+        return error_response(StatusCode::BAD_GATEWAY);
+    };
+    // Transient failures (rate limits, upstream errors) must neither be cached
+    // nor treated as a state change.
+    if status == StatusCode::OK && status_code(&bytes) == Some(100) {
+        if let Some(key) = invalidate_key {
+            invalidate_status(&state, &key);
+        }
+        if let Some(fetch) = &pending {
+            store_status(&state, &fetch.key, fetch.generation, bytes.clone());
         }
     }
+    json_response(status, bytes)
 }
 
 /// Upgrade an authorized request to a WebSocket that streams device events.
@@ -659,9 +655,8 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>, session: Ses
                 Err(_) => break,
             },
             client = socket.recv() => match client {
-                Some(Ok(Message::Close(_))) | None => break,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 Some(Ok(_)) => {}
-                Some(Err(_)) => break,
             },
             _ = ping_interval.tick() => {
                 // A logout has to end this stream too, not just future requests.
@@ -755,11 +750,7 @@ async fn post_switchbot(state: &AppState, path: &str, body: serde_json::Value) -
         .send()
         .await
         .ok()?;
-    let text = resp.text().await.ok()?;
-    serde_json::from_str::<serde_json::Value>(&text)
-        .ok()?
-        .get("statusCode")
-        .and_then(|v| v.as_u64())
+    status_code(&resp.bytes().await.ok()?)
 }
 
 /// Register (or, if one already exists, update) the SwitchBot webhook so state
