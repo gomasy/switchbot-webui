@@ -1,6 +1,4 @@
-// Generate src/version.ts from the package version, git short SHA and commit date.
-// In environments without a .git directory (e.g. the Docker frontend stage), the
-// GIT_HASH / BUILD_DATE environment variables are used as a fallback.
+// Generate src/version.ts; GIT_HASH / BUILD_DATE stand in for git in Docker.
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 

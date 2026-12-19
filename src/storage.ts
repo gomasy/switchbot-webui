@@ -1,8 +1,4 @@
-/**
- * localStorage access that tolerates the store being unavailable: private
- * browsing modes and some embedded webviews throw on access instead of
- * returning null. Persistence is best-effort — callers keep working without it.
- */
+/** Best-effort localStorage: some private modes and webviews throw on access. */
 export function readStorage(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -15,6 +11,6 @@ export function writeStorage(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // Ignored: the in-memory value still applies for this session.
+    // Not persisted.
   }
 }

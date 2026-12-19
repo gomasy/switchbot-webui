@@ -6,7 +6,7 @@ interface Props {
   onRefresh: () => void;
   darkMode: boolean;
   onToggleTheme: () => void;
-  /** Provided only when authentication is enabled; renders a logout button. */
+  /** Omitted when authentication is disabled. */
   onLogout?: () => void;
 }
 

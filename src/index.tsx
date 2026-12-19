@@ -3,8 +3,7 @@ import { App } from "./App";
 import { init } from "./i18n";
 import "./styles/index.scss";
 
-// Render even if the locale files could not be fetched: t() falls back to the
-// key, which is far better than the blank page an unhandled rejection leaves.
+// Render even without locales: t() falls back to the key.
 init()
   .catch((e) => console.error("i18n init failed:", e))
   .then(() => {

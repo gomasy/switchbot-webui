@@ -7,31 +7,22 @@ use axum::{
 };
 use tower_http::services::{ServeDir, ServeFile};
 
-// Both are relative to the working directory; the Dockerfile copies them under
-// its WORKDIR. DIST_DIR is public because `webhook_config` refuses a webhook
-// path that would shadow a built asset.
+// Relative to the working directory.
 pub const DIST_DIR: &str = "dist";
 const LOCALES_DIR: &str = "locales";
 
-/// A content-hashed name is never reused, so its bytes can be held forever.
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 
-/// index.html, the manifest, the service worker, the PWA icons and the locale
-/// catalogs keep their names across deploys. ServeDir answers the revalidation
-/// with a 304 from its ETag, so a CDN still absorbs the bytes; `public` is what
-/// lets it store them.
+/// For names kept across deploys. `public` lets a CDN store them and answer
+/// revalidation with a 304.
 const REVALIDATE: &str = "public, max-age=0, must-revalidate";
 
-/// The app shell and the message catalogs, with the cache policy below applied
-/// to them and to nothing else. main.rs merges this in last, so the layer here
-/// never sees /api, /auth, /config or /ws.
+/// The app shell and locales. Merge last, so the cache layer covers nothing else.
 pub fn router<S: Clone + Send + Sync + 'static>() -> Router<S> {
     router_for(DIST_DIR, &format!("{DIST_DIR}/index.html"))
 }
 
-/// The build output is what a test has to substitute, since dist/ only exists
-/// once the frontend has been built. The shell is separate so a test can point
-/// it at a file that is committed.
+/// Parameterized for tests, where dist/ may not exist.
 fn router_for<S: Clone + Send + Sync + 'static>(dist: &str, shell: &str) -> Router<S> {
     Router::new()
         .nest_service("/locales", ServeDir::new(LOCALES_DIR))
@@ -43,15 +34,12 @@ async fn set_cache_control(request: Request, next: Next) -> Response {
     let hashed = is_content_hashed(request.uri().path());
     let mut response = next.run(request).await;
 
-    // A 404 under a hashed-looking path must not be pinned in the CDN past the
-    // deploy that publishes the file.
+    // A CDN must not pin a 404 past the deploy that publishes the file.
     if !response.status().is_success() && response.status() != StatusCode::NOT_MODIFIED {
         return response;
     }
 
-    // The dist fallback answers an unknown path with the shell rather than a
-    // 404, so a stale hashed URL arrives here as a 200 carrying index.html.
-    // Nothing hashed is served as HTML, which is what tells the two apart.
+    // A stale hashed URL falls back to the shell as a 200; nothing hashed is HTML.
     let value = if hashed && !is_html(&response) {
         IMMUTABLE
     } else {
@@ -64,9 +52,7 @@ async fn set_cache_control(request: Request, next: Next) -> Response {
     response
 }
 
-/// Whether the request path names a content-hashed bundle. Reading the name
-/// rather than the extension follows the split the build already makes in
-/// parcel-plugins/namer.cjs, and leaves anything else on the safe side.
+/// Whether the name carries a content hash; see parcel-plugins/namer.cjs.
 fn is_content_hashed(path: &str) -> bool {
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     let Some((stem, _extension)) = name.rsplit_once('.') else {
@@ -75,8 +61,7 @@ fn is_content_hashed(path: &str) -> bool {
     let Some((_, hash)) = stem.rsplit_once('.') else {
         return false;
     };
-    // Parcel writes eight lowercase hex digits; demanding at least that keeps a
-    // merely dotted name (`vendor.min.js`) from being served as immutable.
+    // Parcel writes eight lowercase hex digits; `vendor.min.js` must not match.
     hash.len() >= 8 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 

@@ -10,8 +10,7 @@ export interface RoomDevice {
 }
 
 export interface Room {
-  /** Hub deviceId, or "" for the fallback room. Unique even when two hubs
-   *  reduce to the same room name, so it is safe to use as a React key. */
+  /** Hub deviceId, or "" for the fallback room. */
   id: string;
   name: string;
   devices: RoomDevice[];
@@ -24,11 +23,7 @@ function roomName(hubName: string): string {
   );
 }
 
-/**
- * Group devices by hub (= room).
- * Devices without hubDeviceId are matched by name prefix against hub room names;
- * unmatched devices go into the fallback room.
- */
+/** Group by hub; devices without one match a hub by name prefix, else fall back. */
 export function groupRooms(
   devices: Device[],
   irDevices: InfraredDevice[],

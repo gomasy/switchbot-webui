@@ -52,13 +52,11 @@ export function App() {
     writeStorage("theme", theme);
   }, [darkMode]);
 
-  // Any request rejected with our auth 401 flips the app to the login screen.
   useEffect(() => {
     setUnauthorizedHandler(() => setNeedsLogin(true));
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  // Learn whether login is required and whether realtime updates are available.
   useEffect(() => {
     getConfig()
       .then((cfg) => {
@@ -68,15 +66,12 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  // Merge realtime device updates into the shared status map; DeviceCard picks
-  // them up via externalStatus. Paused while the login screen is shown.
   useRealtime(
     realtime && !needsLogin,
     (update) => {
       setDeviceStatuses((prev) => ({
         ...prev,
-        // Keep only the latest partial event. DeviceCard merges it into its
-        // fetched state, without reviving stale fields from earlier events.
+        // Only the latest partial event; older ones could revive stale fields.
         [update.deviceId]: update as DeviceStatus,
       }));
     },
@@ -111,7 +106,6 @@ export function App() {
     ]);
 
     if (devicesResult.status === "rejected") {
-      // Unauthorized is handled globally via setUnauthorizedHandler.
       const e = devicesResult.reason;
       if (!(e instanceof UnauthorizedError)) {
         setError(e instanceof Error ? e.message : t("app.connectionFailed"));
@@ -161,7 +155,6 @@ export function App() {
         addToast(tFmt("common.error", { message: res.message }), "error");
       }
     } catch (e) {
-      // Unauthorized is handled globally via setUnauthorizedHandler.
       if (!(e instanceof UnauthorizedError)) {
         addToast(t("app.executeSceneFailed"), "error");
       }
@@ -225,8 +218,7 @@ export function App() {
               device={device}
               isInfrared={isInfrared}
               externalStatus={deviceStatuses[device.deviceId]}
-              // A card re-fetches when the global signal or its own counter
-              // changes; both only increase, so their sum is a valid signal.
+              // Both only increase, so their sum is a valid signal.
               refreshSignal={refreshSignal + (deviceRefresh[device.deviceId] ?? 0)}
               onClick={() => setSelectedDevice({ device, isInfrared })}
               onToast={addToast}
@@ -279,8 +271,7 @@ export function App() {
               delete next[deviceId];
               return next;
             });
-            // Only the device that was open can have changed. Refreshing every
-            // card here would burn the SwitchBot daily request quota.
+            // Refresh only this card, to spare the daily quota.
             if (!selectedDevice.isInfrared) {
               setDeviceRefresh((prev) => ({
                 ...prev,

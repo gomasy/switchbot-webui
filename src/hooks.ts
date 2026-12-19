@@ -31,15 +31,10 @@ export function useToasts() {
   return { toasts, addToast };
 }
 
-/** Elements that can hold keyboard focus inside a modal. */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/**
- * Shared modal behaviour: close on Escape or browser back, lock background
- * scrolling, keep keyboard focus inside the dialog. Attach the returned ref to
- * the dialog element.
- */
+/** Close on Escape or back, lock scrolling and trap focus. Attach the ref to the dialog. */
 export function useModalClose(close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -48,7 +43,6 @@ export function useModalClose(close: () => void) {
   useEffect(() => {
     document.body.classList.add("modal-open");
     history.pushState({ modal: true }, "");
-    // Focus moves into the dialog, so remember where to put it back.
     const previouslyFocused = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus();
 
@@ -65,7 +59,6 @@ export function useModalClose(close: () => void) {
       if (e.key !== "Tab") return;
       const dialog = dialogRef.current;
       if (!dialog) return;
-      // Cycle within the dialog instead of tabbing out to the page behind it.
       const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
         (el) => el.offsetParent !== null,
       );
@@ -99,8 +92,7 @@ export function useModalClose(close: () => void) {
 
 export function useSendCommand(deviceId: string, onToast: ToastFn) {
   const [sending, setSending] = useState(false);
-  // The guard reads a ref, not the state: two clicks in the same tick both see
-  // the state value from the last render and would otherwise send twice.
+  // A ref, since two clicks in one tick would both see stale state.
   const inFlight = useRef(false);
 
   const send = async (
@@ -130,26 +122,16 @@ export function useSendCommand(deviceId: string, onToast: ToastFn) {
   return { sending, send };
 }
 
-/**
- * How a `refresh()` ended. `superseded` means the caller must leave its own
- * state alone: it unmounted, or a newer refresh took over and reports for itself.
- */
+/** `superseded`: unmounted or overtaken, so the caller must leave its state alone. */
 export type RefreshResult = "ok" | "failed" | "unauthorized" | "superseded";
 
 export interface LiveStatus {
   status: DeviceStatus | null;
-  /**
-   * The current change version. Read it before an await to detect whether a
-   * realtime update landed while the request was in flight.
-   */
+  /** Compare across an await to detect a realtime update. */
   version: () => number;
-  /** Apply an optimistic local change, held until a newer fetch overtakes it. */
+  /** An optimistic change, held until a newer fetch overtakes it. */
   applyLocal: (fields: Partial<DeviceStatus>) => void;
-  /**
-   * Re-read the status from the API and fold it in, keeping every local and
-   * realtime change that happened while the request was in flight. Stable across
-   * renders, so it is safe to list in an effect's dependencies.
-   */
+  /** Re-read the status, keeping changes made while in flight. Stable across renders. */
   refresh: () => Promise<RefreshResult>;
 }
 
@@ -160,11 +142,8 @@ interface FieldChange {
 }
 
 /**
- * Track a device status written from three directions: authoritative fetches,
- * realtime webhook updates, and optimistic local edits. Each non-fetch write
- * bumps a version and is remembered per field, so a fetch already in flight when
- * one happened re-applies it instead of reverting the UI to a value the server
- * had not observed yet.
+ * A status written by fetches, webhooks and optimistic edits. Non-fetch writes are
+ * versioned per field, so a fetch already in flight cannot revert them.
  */
 export function useLiveStatus(
   device: Device | InfraredDevice,
@@ -173,16 +152,12 @@ export function useLiveStatus(
   const [status, setStatus] = useState<DeviceStatus | null>(null);
   const versionRef = useRef(0);
   const changes = useRef<Record<string, FieldChange>>({});
-  // An external status present at mount predates this component: merged for an
-  // immediate first paint, but not recorded as a change, since the first fetch
-  // is the newer truth and must be allowed to replace it.
+  // Present at mount: shown at once, but the first fetch may replace it.
   const initialExternal = useRef(externalStatus);
   const deviceRef = useRef(device);
   deviceRef.current = device;
 
-  // Merge, never replace: realtime updates are partial, so fields the status
-  // already carries have to survive one. The identity fields keep the result a
-  // well-formed status even when nothing has been fetched yet.
+  // Realtime updates are partial; the identity fields cover the unfetched case.
   const merge = useCallback((fields: Partial<DeviceStatus>) => {
     const d = deviceRef.current;
     setStatus((prev) => ({
@@ -205,9 +180,7 @@ export function useLiveStatus(
     [merge],
   );
 
-  // Apply an authoritative fetch, re-applying every change newer than `since`
-  // (the version read before the request was issued). Older ones are dropped:
-  // the body carries them now.
+  // Re-apply changes newer than `since`; the body already carries older ones.
   const applyFetched = useCallback((body: DeviceStatus, since: number) => {
     const newer: Record<string, unknown> = {};
     const survivors: Record<string, FieldChange> = {};
@@ -222,8 +195,7 @@ export function useLiveStatus(
 
   const version = useCallback(() => versionRef.current, []);
 
-  // Only the newest refresh may write; an older one that is still in flight has
-  // been overtaken and its body is the older truth.
+  // Only the newest refresh may write.
   const fetchGeneration = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -246,7 +218,6 @@ export function useLiveStatus(
       return "ok";
     } catch (e) {
       if (!current()) return "superseded";
-      // Unauthorized is handled globally, by switching to the login screen.
       return e instanceof UnauthorizedError ? "unauthorized" : "failed";
     }
   }, [applyFetched]);

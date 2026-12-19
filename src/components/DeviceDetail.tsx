@@ -44,9 +44,7 @@ export function DeviceDetail({
   const fetchStatus = useCallback(async () => {
     if (isInfrared) return;
     const result = await refresh();
-    // A newer refresh (or an unmount) owns the outcome from here on.
     if (result === "superseded") return;
-    // Unauthorized is handled globally; avoid a misleading failure toast.
     if (result === "failed") onToast(t("device.fetchStatusFailed"), "error");
     setLoading(false);
   }, [isInfrared, onToast, refresh]);
@@ -55,7 +53,7 @@ export function DeviceDetail({
     fetchStatus();
   }, [fetchStatus]);
 
-  // A webhook already carries the change: drop the fallback refetch and its quota cost.
+  // A webhook already carries the change, so skip the fallback refetch.
   useEffect(() => {
     if (externalStatus) clearTimeout(refetchTimer.current);
   }, [externalStatus]);
@@ -69,7 +67,7 @@ export function DeviceDetail({
     if (!isInfrared) {
       clearTimeout(refetchTimer.current);
       if (realtime && version() !== versionBeforeSend) return true;
-      // With realtime this is a fallback the webhook can cancel; without, the only path.
+      // With realtime, a fallback the webhook can cancel.
       refetchTimer.current = setTimeout(fetchStatus, realtime ? 5000 : 1000);
     }
     return true;

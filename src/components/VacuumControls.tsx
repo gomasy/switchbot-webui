@@ -77,8 +77,7 @@ export function VacuumControls({ deviceType, send, sending }: Props) {
           options={suctionLevels(profile.advanced ? 1 : 0)}
           value={profile.advanced ? fanLevel : undefined}
           onSelect={(level) => {
-            // The older models apply suction immediately; on the newer ones it
-            // is a parameter of the next startClean.
+            // The newer models take suction as a startClean parameter.
             if (profile.advanced) setFanLevel(level);
             else send("PowLevel", `${level}`);
           }}

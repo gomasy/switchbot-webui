@@ -47,8 +47,7 @@ export function AcControls({ device, send, sending }: Props) {
     `ac-state-${device.deviceId}`,
     {},
   );
-  // While the slider is being dragged its value is a draft: it is only stored
-  // once the command succeeds, so a failed send reverts to the known state.
+  // A draft while dragging, stored only once the command succeeds.
   const [tempDraft, setTempDraft] = useState<number | null>(null);
   const saved: AcState = { ...AC_DEFAULT, ...stored };
   const ac: AcState = tempDraft === null ? saved : { ...saved, temp: tempDraft };

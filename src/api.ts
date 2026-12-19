@@ -10,10 +10,7 @@ export class UnauthorizedError extends Error {
 
 let onUnauthorized: (() => void) | null = null;
 
-/**
- * Centralizes the "session expired → show login" decision, so every caller
- * (including background status fetches) reacts uniformly.
- */
+/** Called on every rejection by our own auth, to show the login screen. */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
@@ -42,10 +39,8 @@ export async function logout(): Promise<void> {
   if (!res.ok) throw new Error(`logout: ${res.status}`);
 }
 
-/** Server-side flags the app needs before rendering. */
 export interface AppConfig {
   authEnabled: boolean;
-  /** Whether the server pushes realtime device updates over WebSocket. */
   realtime: boolean;
 }
 

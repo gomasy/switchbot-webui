@@ -44,7 +44,6 @@ const companionModes = () =>
     { value: "Sleep", label: t("companion.sleep") },
   ] as const;
 
-/** Companion-robot features that are all plain on/off switches. */
 const COMPANION_SWITCHES = ["pictureTaking", "snapshots", "talk"] as const;
 
 const DELETE_IMAGE_TARGETS = ["oldest", "newest", "random"] as const;

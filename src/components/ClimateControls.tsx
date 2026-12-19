@@ -11,7 +11,6 @@ import {
   type PanelProps,
 } from "./controls";
 
-/** The mode integer the API reports, or undefined when it reports a string. */
 function numericMode(status: DeviceStatus | null): number | undefined {
   return typeof status?.mode === "number" ? status.mode : undefined;
 }
@@ -26,7 +25,7 @@ const purifierFanGears = () =>
     { value: 3, label: "3" },
   ] as const;
 
-/** Air Purifier: mode, and a fan level the API only accepts in normal mode. */
+/** The API only accepts a fan level in normal mode. */
 export function PurifierControls({ status, send, sending }: PanelProps) {
   const [fanGear, setFanGear] = useState(1);
   const mode = numericMode(status);
@@ -149,7 +148,6 @@ export function ThermostatControls({ status, send, sending }: PanelProps) {
   );
 }
 
-/** Circulator fans: wind mode, stepless speed, oscillation and a nightlight. */
 export function WindControls({
   deviceType,
   status,

@@ -1,9 +1,4 @@
-// Design tokens.
-//
-// Colours and shadows live on as CSS custom properties because the theme is
-// swapped at runtime (App.tsx sets [data-theme] on <html>). Everything that
-// never changes at runtime — metrics, timings, breakpoints — is a Sass
-// variable so it compiles away instead of shipping in the stylesheet.
+// Runtime-themed values are CSS custom properties; everything else is a Sass variable.
 
 // Radii
 $radius-xs: 4px;
@@ -22,13 +17,7 @@ $space-lg: 20px;
 $space-xl: 24px;
 $space-2xl: 32px;
 
-// Type scale.
-//
-// These scales cover the relationships between elements — the gaps, the
-// padding, the body copy. A control's own intrinsic geometry (the 44px toggle,
-// the 80px power button, an emoji rendered at 28px) stays literal at the call
-// site: those are fixed dimensions, not steps on a scale, and routing them
-// through a token would only hide that.
+// Type scale. Intrinsic control sizes stay literal at the call site.
 $text-2xs: 11px;
 $text-xs: 12px;
 $text-sm: 13px;
@@ -59,8 +48,6 @@ $font-stack:
   Arial,
   sans-serif;
 
-/// Fades a colour towards transparency. Lets tinted shadows follow --primary
-/// instead of repeating its literal RGB triplet in half a dozen places.
 @function translucent($color, $amount) {
   @return color-mix(in srgb, #{$color} #{$amount}, transparent);
 }

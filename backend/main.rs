@@ -47,19 +47,17 @@ const SWITCHBOT_API: &str = "https://api.switch-bot.com";
 const JSON_CT: &str = "application/json";
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 const DEFAULT_CACHE_TTL_SECS: u64 = 5;
-/// Webhook payloads are unauthenticated, so a forged deviceMac must not be able
-/// to grow the cache without limit.
+/// Webhooks are unauthenticated, so a forged deviceMac must not grow the cache
+/// without limit.
 const MAX_CACHE_ENTRIES: usize = 512;
 const SESSION_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// Delay after a failed login, doubled per consecutive failure. Attempts are
-/// serialized, so this is the real cost of a guess.
+/// Doubled per consecutive failure. Attempts are serialized, so this is the real
+/// cost of a guess.
 const LOGIN_BASE_DELAY: Duration = Duration::from_millis(500);
 const LOGIN_MAX_DELAY: Duration = Duration::from_secs(30);
-/// Top-level paths the app router owns, nested paths included. `WEBHOOK_URL` may
-/// not point at any of these; keep in step with `main`.
+/// Paths `WEBHOOK_URL` may not use, nested ones included; keep in step with `main`.
 const RESERVED_PATHS: &[&str] = &["/api", "/auth", "/config", "/locales", "/ws"];
-/// Upstream request timeout, and therefore the window in which a cache slot's
-/// generation still has to be honoured; see `make_room`.
+/// Also how long a cache slot's generation matters; see `make_room`.
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn die(msg: impl std::fmt::Display) -> ! {
@@ -67,8 +65,7 @@ fn die(msg: impl std::fmt::Display) -> ! {
     process::exit(1);
 }
 
-/// A trimmed environment variable, or None when unset or blank — `.env` files
-/// routinely carry trailing spaces, and `PORT=` means unset rather than empty.
+/// None when unset or blank: `PORT=` means unset rather than empty.
 fn env_opt(name: &str) -> Option<String> {
     env::var(name)
         .ok()
@@ -76,9 +73,7 @@ fn env_opt(name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// An optional environment variable parsed into `T`. A set but unparsable value
-/// is a misconfiguration: falling back to the default would run the server on
-/// settings nobody asked for.
+/// An unparsable value is fatal rather than silently defaulted.
 fn env_parsed<T: std::str::FromStr>(name: &str, default: T) -> T {
     let Some(raw) = env_opt(name) else {
         return default;
@@ -92,16 +87,13 @@ struct CacheEntry {
     body: Bytes,
 }
 
-/// Cache slot for one device. The generation outlives the body: it keeps
-/// counting invalidations so a response fetched before one can be recognized as
-/// stale even though the body it would replace is already gone. `touched` bounds
-/// how long that generation still matters; see `make_room`.
+/// `generation` counts invalidations and outlives the body, so a response fetched
+/// before one is recognized as stale.
 struct Slot {
     entry: Option<CacheEntry>,
     generation: u64,
     touched: Instant,
-    /// Held across the upstream status request, so concurrent readers of one
-    /// device cost a single call rather than one apiece.
+    /// Held across the upstream request, so concurrent readers cost a single call.
     gate: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -116,34 +108,27 @@ impl Default for Slot {
     }
 }
 
-/// SHA-256 of the value carried in an auth cookie. Only the digest is stored,
-/// so nothing in memory can be replayed as a session cookie.
+/// Digest of an auth cookie, so nothing in memory can be replayed as one.
 type SessionId = [u8; 32];
 
-/// What authorizing a request established about the caller.
 enum Session {
-    /// Authentication is disabled; there is nothing to revoke.
+    /// Authentication is disabled.
     Open,
-    /// Authenticated by a session that a logout can end.
     Active(SessionId),
 }
 
-/// Live login sessions and their expiry, keyed by the digest of the cookie
-/// value each client holds. In memory only, so a restart logs everyone out.
+/// Live sessions and their expiry. In memory only, so a restart logs everyone out.
 #[derive(Default)]
 struct Sessions(Mutex<HashMap<SessionId, Instant>>);
 
 impl Sessions {
-    /// True when this id names a session that has not expired yet. Reads only —
-    /// `start` reaps, so a membership test never scans every session.
     fn is_live(&self, id: &SessionId) -> bool {
         lock(&self.0)
             .get(id)
             .is_some_and(|expires| *expires > Instant::now())
     }
 
-    /// Register a session and drop any that have expired. Logging in is the
-    /// only way entries are added, so pruning here bounds the map.
+    /// Also drops expired sessions, which bounds the map.
     fn start(&self, id: SessionId) {
         let now = Instant::now();
         let mut sessions = lock(&self.0);
@@ -166,20 +151,17 @@ struct AppState {
     /// SHA-256 hash (base64url) of AUTH_TOKEN. None disables authentication.
     auth_hash: Option<String>,
     sessions: Sessions,
-    /// Consecutive failed logins, behind an async mutex so attempts are handled
-    /// one at a time and cannot be guessed in parallel.
+    /// Consecutive failures. An async mutex, so guesses cannot run in parallel.
     login_gate: tokio::sync::Mutex<u32>,
-    /// True when a webhook URL is configured, so the frontend opens a WebSocket.
     realtime: bool,
-    /// Broadcast channel fanning webhook events out to all WebSocket clients.
+    /// Webhook events for the WebSocket clients.
     events: broadcast::Sender<String>,
-    /// Short-lived cache of device-status responses, keyed by deviceId.
+    /// Keyed by deviceId.
     status_cache: Mutex<HashMap<String, Slot>>,
-    /// How long a cached status stays fresh. Zero disables caching.
+    /// Zero disables caching.
     cache_ttl: Duration,
 }
 
-/// Every response this server writes itself is JSON, so the header is set once.
 fn json_response(status: StatusCode, body: impl Into<Body>) -> Response {
     (status, [(CONTENT_TYPE, JSON_CT)], body.into()).into_response()
 }
@@ -196,7 +178,7 @@ fn hash_token(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes()))
 }
 
-/// Re-hash both sides before comparing to prevent timing side-channel attacks.
+/// Compares digests to prevent timing attacks.
 fn eq_hashed(a: &str, b: &str) -> bool {
     Sha256::digest(a.as_bytes()) == Sha256::digest(b.as_bytes())
 }
@@ -205,7 +187,6 @@ fn session_id(cookie_value: &str) -> SessionId {
     Sha256::digest(cookie_value.as_bytes()).into()
 }
 
-/// The value of every `auth=` cookie on the request.
 fn auth_cookies(headers: &HeaderMap) -> impl Iterator<Item = &str> {
     headers
         .get_all(COOKIE)
@@ -215,8 +196,7 @@ fn auth_cookies(headers: &HeaderMap) -> impl Iterator<Item = &str> {
         .filter_map(|kv| kv.trim().strip_prefix("auth="))
 }
 
-/// Establish who the caller is. None when authentication is enabled and the
-/// request carries no live session cookie.
+/// None when authentication is enabled and no live session cookie was sent.
 fn authorize(state: &AppState, headers: &HeaderMap) -> Option<Session> {
     if state.auth_hash.is_none() {
         return Some(Session::Open);
@@ -227,16 +207,14 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Option<Session> {
         .map(Session::Active)
 }
 
-/// The `auth` cookie. An empty value with a zero max-age clears it, but only if
-/// the other attributes match the ones it was set with.
+/// Clearing (empty value, zero max-age) only works if the other attributes match.
 fn auth_cookie(value: &str, max_age: u64, secure: bool) -> String {
     let secure = if secure { "; Secure" } else { "" };
     format!("auth={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}")
 }
 
-/// Whether the client reached this server over TLS. Origin wins when present:
-/// it is what the browser loaded the page over, and a cookie marked Secure for
-/// an http page would never be sent back.
+/// Origin wins when present: it is what the browser loaded the page over, and a
+/// Secure cookie for an http page would never be sent back.
 fn is_https(headers: &HeaderMap) -> bool {
     if let Some(origin) = headers.get(ORIGIN).and_then(|v| v.to_str().ok()) {
         return origin.starts_with("https://");
@@ -248,9 +226,7 @@ fn is_https(headers: &HeaderMap) -> bool {
         .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
 }
 
-/// Mint a session cookie and record its digest. None when the platform RNG
-/// fails, which the caller reports as a server error rather than handing out a
-/// predictable session.
+/// None when the platform RNG fails, rather than a predictable session.
 fn start_session(sessions: &Sessions, headers: &HeaderMap) -> Option<HeaderValue> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).ok()?;
@@ -262,8 +238,7 @@ fn start_session(sessions: &Sessions, headers: &HeaderMap) -> Option<HeaderValue
     Some(cookie)
 }
 
-/// True when the request carries no `Origin`, or one whose authority is the host
-/// it was addressed to.
+/// True without an `Origin`, or when its authority matches the host.
 fn origin_matches_host(headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(ORIGIN).and_then(|v| v.to_str().ok()) else {
         return true;
@@ -275,11 +250,9 @@ fn origin_matches_host(headers: &HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-/// True unless a browser marked this request as cross-site. `Sec-Fetch-Site` is
-/// set on every fetch and a page cannot forge it, so it decides on its own;
-/// older browsers fall back to `Origin`, which they still send cross-site.
-/// Clients sending neither (curl, scripts) pass: they carry no ambient cookie
-/// for an attacker to borrow.
+/// True unless a browser marked this request as cross-site. A page cannot forge
+/// `Sec-Fetch-Site`; older browsers fall back to `Origin`. Clients sending neither
+/// (curl, scripts) pass: they carry no ambient cookie to borrow.
 fn same_origin(headers: &HeaderMap) -> bool {
     if let Some(site) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
         return matches!(site, "same-origin" | "none");
@@ -287,15 +260,13 @@ fn same_origin(headers: &HeaderMap) -> bool {
     origin_matches_host(headers)
 }
 
-/// WebSockets are not protected by CORS, so validate both browser fetch
-/// metadata and the Origin authority before accepting an upgrade.
+/// CORS does not cover WebSockets, so check the Origin authority as well.
 fn websocket_origin_allowed(headers: &HeaderMap) -> bool {
     same_origin(headers) && origin_matches_host(headers)
 }
 
-/// Refuse state-changing requests a browser reports as cross-site, so a new
-/// route cannot forget the check. Reads pass through: without CORS headers
-/// their responses stay unreadable anyway.
+/// A layer, so a new route cannot forget the check. Reads pass: without CORS
+/// headers their responses stay unreadable.
 async fn reject_cross_site(req: Request<Body>, next: axum::middleware::Next) -> Response {
     if !matches!(*req.method(), Method::GET | Method::HEAD) && !same_origin(req.headers()) {
         return error_response(StatusCode::FORBIDDEN);
@@ -303,16 +274,13 @@ async fn reject_cross_site(req: Request<Body>, next: axum::middleware::Next) -> 
     next.run(req).await
 }
 
-/// Verify the token against AUTH_TOKEN and start a session on match. The cookie
-/// carries a fresh random value, so it can be revoked without changing
-/// AUTH_TOKEN and never encodes the token itself.
+/// The cookie carries a random value, so it is revocable and never encodes the token.
 async fn login(State(state): State<Arc<AppState>>, headers: HeaderMap, body: String) -> Response {
     let Some(expected) = &state.auth_hash else {
         return error_response(StatusCode::NOT_FOUND);
     };
 
-    // One attempt at a time: the delay below only costs an attacker anything if
-    // concurrent guesses have to queue behind it.
+    // The delay only costs an attacker if concurrent guesses queue behind it.
     let mut failures = state.login_gate.lock().await;
     if !eq_hashed(&hash_token(body.trim()), expected) {
         *failures = failures.saturating_add(1);
@@ -332,8 +300,7 @@ async fn login(State(state): State<Arc<AppState>>, headers: HeaderMap, body: Str
     (StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]).into_response()
 }
 
-/// Clear the auth cookie and drop the session server-side, so logging out on a
-/// shared device also stops any other client replaying that cookie.
+/// Also revokes the session server-side, so a copied cookie stops working.
 async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     state
         .sessions
@@ -346,8 +313,6 @@ async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
     }
 }
 
-/// Expose the flags the frontend needs before rendering: whether the UI
-/// requires a login and whether realtime updates are available.
 async fn config(State(state): State<Arc<AppState>>) -> Response {
     json_response(
         StatusCode::OK,
@@ -359,12 +324,10 @@ async fn config(State(state): State<Arc<AppState>>) -> Response {
     )
 }
 
-/// Build SwitchBot API v1.1 auth headers (token + HMAC-SHA256 signature).
-/// None when the configured credentials cannot form valid headers — the caller
-/// reports that as a failed request rather than taking the whole server down.
+/// Token plus HMAC-SHA256 signature. None when the credentials cannot form valid
+/// headers.
 fn auth_headers(state: &AppState) -> Option<HeaderMap> {
-    // A clock before the epoch yields t=0, which SwitchBot rejects as a stale
-    // signature. That surfaces as an API error, which beats panicking here.
+    // A pre-epoch clock yields t=0, which SwitchBot rejects.
     let t = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
@@ -388,8 +351,7 @@ fn auth_headers(state: &AppState) -> Option<HeaderMap> {
     Some(headers)
 }
 
-/// SwitchBot device identifiers are short MAC-like strings. Anything else is
-/// refused so a forged webhook cannot choose arbitrary cache keys.
+/// Short MAC-like strings only, so a forged webhook cannot choose arbitrary keys.
 fn valid_device_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 32
@@ -398,9 +360,7 @@ fn valid_device_key(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b':' || b == b'-')
 }
 
-/// The deviceId in `/v1.1/devices/{id}{suffix}`, when `path` names exactly that
-/// route with the given method. `path` is the upstream path; any query string
-/// is ignored.
+/// The id in `/v1.1/devices/{id}{suffix}`, ignoring any query string.
 fn device_route_key(method: &Method, path: &str, expected: Method, suffix: &str) -> Option<String> {
     if method != expected {
         return None;
@@ -412,14 +372,12 @@ fn device_route_key(method: &Method, path: &str, expected: Method, suffix: &str)
         .map(str::to_owned)
 }
 
-/// If this GET targets a device's status, return its deviceId so the response
-/// can be served from / stored in the short-lived status cache.
+/// The device whose cached status can answer this request.
 fn status_cache_key(method: &Method, path: &str) -> Option<String> {
     device_route_key(method, path, Method::GET, "/status")
 }
 
-/// If this POST sends a device command, return the status-cache key that must
-/// be invalidated after SwitchBot accepts it.
+/// The device whose cached status this request invalidates.
 fn command_cache_key(method: &Method, path: &str) -> Option<String> {
     device_route_key(method, path, Method::POST, "/commands")
 }
@@ -432,26 +390,21 @@ fn status_code(body: &[u8]) -> Option<u64> {
         .as_u64()
 }
 
-/// Result of a status-cache lookup: either a body that can be served as-is, or
-/// the generation a fresh response must still match before it may be stored.
+/// A miss carries the generation a fresh response must still match to be stored.
 enum CacheLookup {
     Hit(Bytes),
     Miss(u64),
 }
 
-/// Take a lock, recovering from poisoning: the guarded sections only touch a
-/// map, so a panic elsewhere cannot leave one half-updated, and losing status
-/// caching or every session is not worth failing a request over.
+/// Recover from poisoning: the guarded maps cannot be left half-updated.
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Whether the cache will accept this key: already tracked, or room can be made
-/// for it. Room is made by dropping idle slots only. A slot's generation exists
-/// to recognize a response that was in flight when the device changed, and no
-/// request outlives `UPSTREAM_TIMEOUT`, so past that point it guards nothing.
+/// Whether the cache can take this key, dropping idle slots if full. No request
+/// outlives `UPSTREAM_TIMEOUT`, so past it a slot's generation guards nothing.
 fn make_room(cache: &mut HashMap<String, Slot>, key: &str) -> bool {
     if cache.len() < MAX_CACHE_ENTRIES || cache.contains_key(key) {
         return true;
@@ -460,7 +413,7 @@ fn make_room(cache: &mut HashMap<String, Slot>, key: &str) -> bool {
     cache.len() < MAX_CACHE_ENTRIES
 }
 
-/// The slot for this device, or None when the cache is full of live entries.
+/// None when the cache is full of live entries.
 fn slot_mut<'a>(cache: &'a mut HashMap<String, Slot>, key: &str) -> Option<&'a mut Slot> {
     if !make_room(cache, key) {
         return None;
@@ -470,8 +423,7 @@ fn slot_mut<'a>(cache: &'a mut HashMap<String, Slot>, key: &str) -> Option<&'a m
     Some(slot)
 }
 
-/// Drop the cached body and bump the generation, so any response already in
-/// flight for this device is recognized as stale and refused by `store_status`.
+/// Bumping the generation makes `store_status` refuse responses in flight.
 fn invalidate_status(state: &AppState, key: &str) {
     let mut cache = lock(&state.status_cache);
     if let Some(slot) = slot_mut(&mut cache, key) {
@@ -480,8 +432,7 @@ fn invalidate_status(state: &AppState, key: &str) {
     }
 }
 
-/// The gate serializing upstream status fetches for this device. None when the
-/// cache is full of live entries, leaving this request to fetch on its own.
+/// Serializes upstream fetches per device. None when the cache is full.
 fn status_gate(state: &AppState, key: &str) -> Option<Arc<tokio::sync::Mutex<()>>> {
     let mut cache = lock(&state.status_cache);
     slot_mut(&mut cache, key).map(|slot| slot.gate.clone())
@@ -498,8 +449,7 @@ fn lookup_status(state: &AppState, key: &str, ttl: Duration) -> CacheLookup {
     }
 }
 
-/// Store a fetched status, unless the device was invalidated while the request
-/// was in flight — that response predates the change and must not be cached.
+/// Refused if the device was invalidated while the request was in flight.
 fn store_status(state: &AppState, key: &str, generation: u64, body: Bytes) {
     let mut cache = lock(&state.status_cache);
     if let Some(slot) = slot_mut(&mut cache, key)
@@ -512,9 +462,8 @@ fn store_status(state: &AppState, key: &str, generation: u64, body: Bytes) {
     }
 }
 
-/// A status fetch this request has to make itself. The gate rides along so it
-/// outlives `store_status` — released early, the next reader would start a
-/// second call for the same device.
+/// The gate rides along so it outlives `store_status`; released early, the next
+/// reader would start a second call.
 struct PendingFetch {
     key: String,
     generation: u64,
@@ -526,8 +475,7 @@ enum StatusSource {
     Upstream(PendingFetch),
 }
 
-/// Where this device's status is coming from, after waiting out any fetch
-/// already in flight for it.
+/// Waits out any fetch already in flight for the device.
 async fn resolve_status(state: &AppState, key: String) -> StatusSource {
     if let CacheLookup::Hit(body) = lookup_status(state, &key, state.cache_ttl) {
         return StatusSource::Cached(body);
@@ -536,7 +484,7 @@ async fn resolve_status(state: &AppState, key: String) -> StatusSource {
         Some(gate) => Some(gate.lock_owned().await),
         None => None,
     };
-    // Look again: the fetch we queued behind may have answered this request too.
+    // The fetch we queued behind may have answered this request too.
     match lookup_status(state, &key, state.cache_ttl) {
         CacheLookup::Hit(body) => StatusSource::Cached(body),
         CacheLookup::Miss(generation) => StatusSource::Upstream(PendingFetch {
@@ -550,16 +498,14 @@ async fn resolve_status(state: &AppState, key: String) -> StatusSource {
 async fn api_proxy(State(state): State<Arc<AppState>>, req: Request<Body>) -> Response {
     let (parts, body) = req.into_parts();
     if authorize(&state, &parts.headers).is_none() {
-        // WWW-Authenticate marks our own rejection, so the frontend can tell it
-        // apart from an upstream SwitchBot 401.
+        // Lets the frontend tell our rejection from an upstream 401.
         let mut resp = error_response(StatusCode::UNAUTHORIZED);
         resp.headers_mut()
             .insert(WWW_AUTHENTICATE, HeaderValue::from_static("Cookie"));
         return resp;
     }
 
-    // `nest_service("/api/")` already stripped the prefix. Stripping it again
-    // would rewrite a genuine `/api/api/...` into something else entirely.
+    // `nest_service` already stripped the `/api` prefix.
     let upstream_path = parts
         .uri
         .path_and_query()
@@ -576,8 +522,7 @@ async fn api_proxy(State(state): State<Arc<AppState>>, req: Request<Body>) -> Re
         )
     };
 
-    // Read before consulting the cache: `pending` holds a gate other readers of
-    // this device wait on, which must not span a client upload.
+    // Read first: `pending` holds a gate that must not span a client upload.
     let body_bytes = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {
         Ok(b) => b,
         Err(_) => return error_response(StatusCode::BAD_REQUEST),
@@ -610,8 +555,7 @@ async fn api_proxy(State(state): State<Arc<AppState>>, req: Request<Body>) -> Re
     let Ok(bytes) = resp.bytes().await else {
         return error_response(StatusCode::BAD_GATEWAY);
     };
-    // Transient failures (rate limits, upstream errors) must neither be cached
-    // nor treated as a state change.
+    // Errors and rate limits must neither be cached nor count as a change.
     if status == StatusCode::OK && status_code(&bytes) == Some(100) {
         if let Some(key) = invalidate_key {
             invalidate_status(&state, &key);
@@ -623,7 +567,6 @@ async fn api_proxy(State(state): State<Arc<AppState>>, req: Request<Body>) -> Re
     json_response(status, bytes)
 }
 
-/// Upgrade an authorized request to a WebSocket that streams device events.
 async fn ws_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -650,8 +593,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>, session: Ses
                         break;
                     }
                 }
-                // Either way the stream ends; reconnecting tells the browser to
-                // perform a full status refresh.
+                // Reconnecting makes the browser refresh every status.
                 Err(_) => break,
             },
             client = socket.recv() => match client {
@@ -659,7 +601,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>, session: Ses
                 Some(Ok(_)) => {}
             },
             _ = ping_interval.tick() => {
-                // A logout has to end this stream too, not just future requests.
+                // A logout ends this stream too.
                 let revoked = match &session {
                     Session::Open => false,
                     Session::Active(id) => !state.sessions.is_live(id),
@@ -675,12 +617,8 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>, session: Ses
     }
 }
 
-/// Receive a SwitchBot webhook, forward the device context to WebSocket clients
-/// and drop the device's cached status so the next poll reflects the change.
-///
-/// SwitchBot does not sign its webhooks, so this endpoint cannot authenticate
-/// its caller. Anything without a plausible device identifier is dropped before
-/// it can touch the cache or reach a browser.
+/// Webhooks are unsigned, so anything without a plausible device identifier is
+/// dropped before it reaches the cache or a browser.
 async fn webhook(State(state): State<Arc<AppState>>, body: Bytes) -> StatusCode {
     let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return StatusCode::BAD_REQUEST;
@@ -696,14 +634,13 @@ async fn webhook(State(state): State<Arc<AppState>>, body: Bytes) -> StatusCode 
     }
     invalidate_status(&state, mac);
     if let Ok(text) = serde_json::to_string(context) {
-        // Ignore the error when no clients are currently connected.
+        // Fails only when no client is connected.
         let _ = state.events.send(text);
     }
     StatusCode::OK
 }
 
-/// Parse and canonicalize the public webhook URL once so the registered URL
-/// always points at the same path as the local route.
+/// The canonical URL to register and the local path it maps to.
 fn webhook_config(input: &str, dist: &Path) -> Result<(String, String), String> {
     let mut url = reqwest::Url::parse(input).map_err(|e| format!("invalid WEBHOOK_URL: {e}"))?;
     if !matches!(url.scheme(), "http" | "https") {
@@ -726,8 +663,7 @@ fn webhook_config(input: &str, dist: &Path) -> Result<(String, String), String> 
             "WEBHOOK_URL path {path} conflicts with an application route"
         ));
     }
-    // A path with only a POST route answers GETs with 405 instead of falling
-    // through to the static file server, so refuse to shadow a built asset.
+    // A POST-only route would answer GETs for a built asset with 405.
     if dist.join(path.trim_start_matches('/')).exists() {
         return Err(format!(
             "WEBHOOK_URL path {path} conflicts with a static asset"
@@ -738,7 +674,7 @@ fn webhook_config(input: &str, dist: &Path) -> Result<(String, String), String> 
     Ok((url.to_string(), path))
 }
 
-/// POST a JSON body to the SwitchBot API and return its `statusCode` field.
+/// Returns the response's `statusCode`.
 async fn post_switchbot(state: &AppState, path: &str, body: serde_json::Value) -> Option<u64> {
     let url = format!("{SWITCHBOT_API}{path}");
     let body = serde_json::to_vec(&body).ok()?;
@@ -753,8 +689,7 @@ async fn post_switchbot(state: &AppState, path: &str, body: serde_json::Value) -
     status_code(&resp.bytes().await.ok()?)
 }
 
-/// Register (or, if one already exists, update) the SwitchBot webhook so state
-/// changes are pushed to this server. Best-effort: failures are only logged.
+/// Best-effort: failures are only logged.
 async fn register_webhook(state: &AppState, url: &str) {
     let setup = serde_json::json!({
         "action": "setupWebhook",
@@ -767,7 +702,7 @@ async fn register_webhook(state: &AppState, url: &str) {
             return;
         }
         Some(code) => {
-            // A webhook is likely already configured; overwrite it with ours.
+            // Likely already configured; overwrite it with ours.
             eprintln!("setupWebhook returned statusCode {code}; trying updateWebhook");
         }
         None => {
@@ -786,8 +721,7 @@ async fn register_webhook(state: &AppState, url: &str) {
     }
 }
 
-/// Deregister the webhook on shutdown so SwitchBot stops POSTing to a URL that
-/// no longer has a listener. Best-effort: failures are only logged.
+/// Best-effort: failures are only logged.
 async fn unregister_webhook(state: &AppState, url: &str) {
     let body = serde_json::json!({ "action": "deleteWebhook", "url": url });
     match post_switchbot(state, "/v1.1/webhook/deleteWebhook", body).await {
@@ -797,8 +731,6 @@ async fn unregister_webhook(state: &AppState, url: &str) {
     }
 }
 
-/// Everything read from the environment, validated once at startup so a
-/// misconfiguration is reported before anything is served.
 struct Settings {
     token: HeaderValue,
     secret: String,
@@ -806,8 +738,7 @@ struct Settings {
     /// SHA-256 hash (base64url) of AUTH_TOKEN. None disables authentication.
     auth_hash: Option<String>,
     cache_ttl: Duration,
-    /// The canonical webhook URL to register upstream, and the local path it
-    /// maps to. None when WEBHOOK_URL is unset, which disables realtime.
+    /// See `webhook_config`. None disables realtime.
     webhook: Option<(String, String)>,
 }
 
@@ -821,8 +752,7 @@ impl Settings {
             secret: env_opt("SWITCHBOT_SECRET")
                 .unwrap_or_else(|| die("SWITCHBOT_SECRET must be set")),
             port: env_parsed("PORT", 3000),
-            // Trimmed to match the login handler, which trims the submitted
-            // token — otherwise a padded AUTH_TOKEN could never be entered.
+            // The login handler trims the submitted token to match.
             auth_hash: env_opt("AUTH_TOKEN").map(|t| hash_token(&t)),
             cache_ttl: Duration::from_secs(env_parsed("STATUS_CACHE_TTL", DEFAULT_CACHE_TTL_SECS)),
             webhook: env_opt("WEBHOOK_URL")
@@ -863,9 +793,7 @@ async fn main() {
         cache_ttl,
     });
 
-    // Everything the browser talks to sits behind the cross-site guard. The
-    // webhook is added after the layer: SwitchBot calls it from outside, so it
-    // is the one route that must stay reachable cross-origin.
+    // The webhook is added after the layer: SwitchBot calls it cross-origin.
     let mut app = Router::new()
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
@@ -907,8 +835,7 @@ async fn main() {
         .unwrap_or_else(|e| die(format!("failed to bind {addr}: {e}")));
     println!("Listening on {addr}");
 
-    // Bind first, then register in the background so SwitchBot cannot call an
-    // endpoint that is not listening yet.
+    // Register only once listening, so SwitchBot cannot call too early.
     if let Some((url, _)) = &webhook_settings {
         let state = state.clone();
         let url = url.clone();

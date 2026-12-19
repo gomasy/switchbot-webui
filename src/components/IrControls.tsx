@@ -59,8 +59,7 @@ function FreeformButton({ send, sending }: { send: SendFn; sending: boolean }) {
 
 export function IrControls({ device, send, sending }: Props) {
   const { kind, diy } = getRemoteProfile(device.remoteType);
-  // A remote we cannot place still answers turnOn/turnOff. A DIY one does not
-  // even promise that much, so it is left with the buttons its owner recorded.
+  // Unknown remotes still answer turnOn/turnOff; DIY ones may not.
   const unclassified = kind === "unknown" && !diy;
 
   return (

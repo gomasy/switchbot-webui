@@ -149,7 +149,7 @@ export function useRealtime(
           const update = normalizeWebhook(JSON.parse(ev.data));
           if (update) onUpdateRef.current(update);
         } catch {
-          // Ignore malformed frames.
+          // Malformed frame.
         }
       };
       ws.onclose = () => {

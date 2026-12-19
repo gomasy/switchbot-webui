@@ -11,11 +11,7 @@ import {
   type PanelProps,
 } from "./controls";
 
-/**
- * RGBICWW Ceiling Light, which drives a white main light and a color accent
- * light independently. Its overall `power` reads "partial" when only one of
- * the two is on, so the master toggle turns everything off in that case.
- */
+/** RGBICWW Ceiling Light: `power` is "partial" when only one channel is on. */
 export function DualLightControls({ status, send, sending }: PanelProps) {
   const [mainBrightness, setMainBrightness] = useState(100);
   const [mainColorTemp, setMainColorTemp] = useState(3500);

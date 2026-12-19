@@ -1,15 +1,13 @@
 use std::process::Command;
 
 fn main() {
-    // In environments without .git (e.g. Docker builds), accept values via
-    // ARG→ENV from the host. Falls back to git when env vars are absent.
+    // Env vars stand in for git in Docker builds.
     let hash = env_or_git("GIT_HASH", &["rev-parse", "--short", "HEAD"]);
     println!("cargo:rustc-env=GIT_HASH={hash}");
 
     let date = env_or_git("BUILD_DATE", &["log", "-1", "--format=%cs"]);
     println!("cargo:rustc-env=BUILD_DATE={date}");
 
-    // Version is sourced from package.json (single source of truth)
     let version = package_version().unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=PKG_VERSION={version}");
 

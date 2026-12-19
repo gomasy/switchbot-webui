@@ -1,8 +1,6 @@
 @use "tokens" as *;
 @use "mixins" as *;
 
-// The readout at the top of the device detail sheet.
-
 .status-section {
   @include panel;
 }
@@ -29,7 +27,6 @@
   font-size: $text-xs;
 }
 
-// A camera's last snapshot, shown above the readout.
 .status-snapshot {
   display: block;
   width: 100%;

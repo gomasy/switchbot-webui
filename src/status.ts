@@ -17,7 +17,6 @@ const LOWERCASED_FIELDS = [
   "colorLightPower",
 ] as const;
 
-/** Fold the casing of state fields as a status enters the app. Mutates in place. */
 function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
   for (const field of LOWERCASED_FIELDS) {
     const value = status[field];
@@ -26,7 +25,7 @@ function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
   return status;
 }
 
-/** Normalize device-specific API fields into the common fields rendered by the UI. */
+/** Normalize device-specific fields into the common ones. Mutates in place. */
 export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T): T {
   normalizeStatusCase(status);
   // The Relay Switch 1 cannot meter, and always reports zeros.
@@ -36,8 +35,8 @@ export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T
     delete status.usedElectricity;
     delete status.electricCurrent;
   }
-  // Metering devices report watts in `power`; move them to `weight`. Delete, not
-  // clear: statuses are spread over one another, and `undefined` would erase one.
+  // Metering devices report watts in `power`. Delete rather than clear it: statuses are
+  // spread over one another, and `undefined` would erase a value.
   const raw = status as { power?: unknown; weight?: number };
   if (typeof raw.power === "number") {
     if (typeof raw.weight !== "number") raw.weight = raw.power;
@@ -82,7 +81,7 @@ function isEnabled(value: boolean | number | string): boolean {
   return state === "on" || state === "true";
 }
 
-/** A flag as a boolean, or undefined when unreported. */
+/** undefined when unreported. */
 export function flagOf(
   value: boolean | number | string | undefined,
 ): boolean | undefined {
@@ -94,7 +93,7 @@ export function isAnyPowerOn(status: DeviceStatus | null | undefined): boolean {
   return status?.power === "on" || status?.power === "partial";
 }
 
-/** A readable label for `mode`, or null when the device reports none. */
+/** null when the device reports no mode. */
 function modeLabel(status: DeviceStatus): string | null {
   const mode = status.mode;
   if (mode === undefined) return null;

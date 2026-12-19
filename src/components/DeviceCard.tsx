@@ -9,7 +9,7 @@ interface Props {
   device: Device | InfraredDevice;
   isInfrared: boolean;
   externalStatus?: DeviceStatus | null;
-  /** Triggers a status re-fetch whenever its value changes (linked to the header refresh button). */
+  /** Re-fetches the status whenever it changes. */
   refreshSignal: number;
   onClick: () => void;
   onToast: ToastFn;
@@ -27,13 +27,11 @@ export function DeviceCard({
   const { send } = useSendCommand(device.deviceId, onToast);
 
   useEffect(() => {
-    // A failed refresh leaves the card on its last known status, which beats
-    // replacing a wall of cards with a wall of error toasts.
+    // On failure the card keeps its last known status, without a toast.
     if (!isInfrared) refresh();
   }, [device.deviceId, isInfrared, refreshSignal, refresh]);
 
-  // "partial" (one channel of a dual light) counts as on, so the switch reads as
-  // on and the toggle finishes turning the device off rather than the rest on.
+  // "partial" counts as on, so the toggle turns everything off.
   const isOn = isAnyPowerOn(status);
 
   const handleToggle = async (e: React.MouseEvent) => {
@@ -59,8 +57,7 @@ export function DeviceCard({
       tabIndex={0}
       onClick={onClick}
       onKeyDown={(e) => {
-        // Only the card itself: a key press on the nested toggle must flip the
-        // switch, not also open the detail modal behind it.
+        // Ignore key presses on the nested toggle.
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -73,9 +70,7 @@ export function DeviceCard({
       {lowBattery && <span className="battery-badge">🪫 {battery}%</span>}
       <div className="device-card-status">{statusText}</div>
       {canToggle && (
-        // A button, not a <label> wrapping a checkbox: clicking such a label
-        // fires the handler twice (directly, then via the click it forwards to
-        // the input), which sent every command to the API twice.
+        // Not a <label> with a checkbox: that fires the handler twice.
         <button
           type="button"
           className="toggle device-card-toggle"

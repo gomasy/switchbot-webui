@@ -3,14 +3,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { t } from "../i18n";
 import type { DeviceStatus } from "../types";
 
-/** Send a command to a device (parameter/commandType default to "default"/"command"). */
 export type SendFn = (
   command: string,
   parameter?: unknown,
   commandType?: string,
 ) => Promise<boolean>;
 
-/** What every device-specific control panel is handed. */
 export interface PanelProps {
   status: DeviceStatus | null;
   send: SendFn;
@@ -46,7 +44,6 @@ export function ActionRow({
   );
 }
 
-/** A section whose whole content is one row of buttons. */
 export function ButtonSection({
   title,
   children,
@@ -136,8 +133,7 @@ export function Slider({
         max={max}
         step={step}
         value={value}
-        // Never disable mid-drag: a disabled input stops firing pointerup, so
-        // the value the user already moved would never be committed.
+        // A disabled input fires no pointerup, losing the dragged value.
         disabled={disabled && !dragging}
         onChange={(e) => onChange(Number(e.target.value))}
         onPointerDown={() => setDragging(true)}
@@ -215,7 +211,6 @@ export function SegmentControl<T extends string | number>({
   );
 }
 
-/** A one-line form for a free-text command parameter. */
 export function TextCommandForm({
   title,
   placeholder,
@@ -259,7 +254,7 @@ export function TextCommandForm({
   );
 }
 
-/** An on/off pair highlighting the current state; neither when unknown. */
+/** Highlights neither button when the state is unknown. */
 export function OnOffButtons({
   on,
   onSelect,
@@ -281,7 +276,6 @@ export function OnOffButtons({
   );
 }
 
-/** An on/off pair in a section of its own, for a setting such as a child lock. */
 export function ToggleRow({
   title,
   ...buttons

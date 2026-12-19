@@ -37,7 +37,7 @@ export interface DeviceStatus {
   switchStatus?: number;
   switch1Status?: number;
   switch2Status?: number;
-  /** Garage Door Opener's switch state, inverted: 0 is on, 1 is off. */
+  /** Garage Door Opener, inverted: 0 is on. */
   doorStatus?: number;
   online?: boolean;
   battery?: number;
@@ -45,7 +45,7 @@ export interface DeviceStatus {
   lockState?: string;
   doorState?: string;
   moveDetected?: boolean;
-  /** Presence Sensor's own detection flag; `normalizeDeviceStatus` folds `detected` into it. */
+  /** Presence Sensor; also reported as `detected`. */
   Detected?: boolean;
   openState?: string;
   slidePosition?: number;
@@ -73,7 +73,7 @@ export interface DeviceStatus {
   /** Relay Switch 2PM in roller-blind mode. */
   position?: number;
   isStuck?: string;
-  /** RGBICWW Ceiling Light's two independently controlled light channels. */
+  /** RGBICWW Ceiling Light's two channels. */
   mainLightPower?: string;
   mainLightBrightness?: number;
   mainLightColorTemp?: number;

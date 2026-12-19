@@ -99,10 +99,9 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
   keypad: { icon: "🔢", controls: [] },
   water: { icon: "💧", controls: [] },
   camera: { icon: "📷", controls: [] },
-  // Cameras whose motion detection the API can switch.
+  // Models whose motion detection the API can switch.
   motionCamera: { icon: "📷", controls: ["motionDetection"] },
   doorbell: { icon: "🔔", controls: [] },
-  // Doorbells whose motion detection the API can switch.
   motionDoorbell: { icon: "🔔", controls: ["motionDetection"] },
   remote: { icon: "📱", controls: [] },
   hub: { icon: "📡", controls: [] },
@@ -117,16 +116,15 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
   artFrame: { icon: "🖼️", controls: ["artFrame"] },
   weatherStation: { icon: "🌤️", controls: ["weatherText"] },
   companion: { icon: "🐾", controls: ["companion"] },
-  // Listed by the API, but with an empty status and no commands.
+  // Listed with an empty status and no commands.
   finderCard: { icon: "💳", controls: [] },
-  // Devices the API reports status for but accepts no commands from.
+  // Status only, no commands.
   sensorOnly: { icon: "📊", controls: [] },
-  // Infrared remote types: their commands come from IrControls, not from here.
+  // Infrared remotes get their commands from IrControls.
   airConditioner: { icon: "❄️", controls: [] },
   tv: { icon: "📺", controls: [] },
   speaker: { icon: "🔊", controls: [] },
   waterHeater: { icon: "🚿", controls: [] },
-  // Unknown types likely have controllable power
   unknown: { icon: "📱", controls: ["power"] },
 };
 
@@ -222,7 +220,7 @@ export function getDeviceIcon(deviceType: string | undefined): string {
 }
 
 export function getControls(deviceType: string): ControlKind[] {
-  // The devices listed without a type (a camera, a doorbell monitor) take no commands.
+  // Cameras and doorbell monitors can be listed without a type.
   if (!deviceType) return [];
   const controls = CATEGORIES[getCategory(deviceType)].controls;
   return matchesModel(deviceType, LIGHT_EFFECT_MODELS)
@@ -254,7 +252,6 @@ export interface VacuumProfile {
 
 const SELF_CLEAN_MODES = ["control.washMop", "control.dryMop", "control.stop"];
 
-/** The command set this vacuum model understands. */
 export function getVacuumProfile(deviceType: string): VacuumProfile {
   if (!matchesModel(deviceType, ADVANCED_VACUUM_MODELS)) {
     // The older models take no parameters; suction is set separately.
@@ -326,7 +323,7 @@ export const LIGHT_EFFECTS = [
 
 export interface Choice<T> {
   value: T;
-  /** i18n key for the label. */
+  /** i18n key. */
   key: string;
 }
 
@@ -363,15 +360,13 @@ export interface FanProfile {
   nightLight: Choice<string>[];
 }
 
-/** Wind modes and nightlight levels differ between circulator fan generations. */
 export function getFanProfile(deviceType: string): FanProfile {
   const modes = [
     { value: "direct", key: "wind.direct" },
     { value: "natural", key: "wind.natural" },
     { value: "sleep", key: "wind.sleep" },
   ];
-  // The 2 Pro replaced the ultra-quiet mode with a hurricane mode, and
-  // renumbered its nightlight levels.
+  // The 2 Pro has hurricane instead of baby, and renumbered its nightlight.
   if (deviceType.toLowerCase().includes("2 pro")) {
     return {
       modes: [...modes, { value: "hurricane", key: "wind.hurricane" }],
