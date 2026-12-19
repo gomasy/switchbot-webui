@@ -11,7 +11,6 @@ const NUMBER_FIELDS = [
   "temperature",
   "humidity",
   "battery",
-  "brightness",
   "colorTemperature",
   "slidePosition",
   "nebulizationEfficiency",
@@ -44,7 +43,7 @@ const STRING_FIELDS = [
 ];
 const BOOLEAN_FIELDS = ["moveDetected", "drying", "calibrate", "moving", "online"];
 /** Fields the API reports in more than one shape, so they are copied as-is. */
-const ANY_FIELDS = ["mode", "childLock"];
+const ANY_FIELDS = ["mode", "childLock", "brightness"];
 /** Webhook names for fields the status API spells differently. */
 const RENAMED_FIELDS: [string, string][] = [
   ["colorLightPowerState", "colorLightPower"],

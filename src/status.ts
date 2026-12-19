@@ -17,6 +17,14 @@ const LOWERCASED_FIELDS = [
   "colorLightPower",
 ] as const;
 
+/** Power readings, as the status API names them. */
+const METERING_FIELDS = [
+  "voltage",
+  "power",
+  "usedElectricity",
+  "electricCurrent",
+] as const;
+
 /** Fold the casing of state fields as a status enters the app. Mutates in place. */
 function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
   for (const field of LOWERCASED_FIELDS) {
@@ -29,6 +37,10 @@ function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
 /** Normalize device-specific API fields into the common fields rendered by the UI. */
 export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T): T {
   normalizeStatusCase(status);
+  // The Relay Switch 1 cannot meter, and always reports zeros.
+  if (status.deviceType === "Relay Switch 1") {
+    for (const field of METERING_FIELDS) delete status[field];
+  }
   // Metering devices report watts in `power`; move them to `weight`. Delete, not
   // clear: statuses are spread over one another, and `undefined` would erase one.
   const raw = status as { power?: unknown; weight?: number };
@@ -47,6 +59,7 @@ export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T
   if (typeof status.online === "boolean") {
     status.onlineStatus = status.online ? "online" : "offline";
   }
+  if (typeof status.detected === "boolean") status.Detected = status.detected;
   if (typeof status.status === "number" && getCategory(status.deviceType) === "water") {
     status.waterDetected = status.status === 1;
   }

@@ -45,7 +45,7 @@ export interface DeviceStatus {
   lockState?: string;
   doorState?: string;
   moveDetected?: boolean;
-  /** Presence Sensor's own detection flag, spelled with a capital D upstream. */
+  /** Presence Sensor's own detection flag; `normalizeDeviceStatus` folds `detected` into it. */
   Detected?: boolean;
   openState?: string;
   slidePosition?: number;
