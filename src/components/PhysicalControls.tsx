@@ -7,7 +7,7 @@ import {
   type ControlKind,
 } from "../deviceRegistry";
 import { t } from "../i18n";
-import { childLockOf, deviceColorToHex, hexToDeviceColor } from "../status";
+import { deviceColorToHex, flagOf, hexToDeviceColor } from "../status";
 import {
   Humidifier2Controls,
   PurifierControls,
@@ -18,6 +18,8 @@ import {
   ActionButton,
   ActionRow,
   ButtonSection,
+  ColorInput,
+  ColorTempSlider,
   ControlSection,
   OnOffButtons,
   PowerToggle,
@@ -119,26 +121,17 @@ export function PhysicalControls({
 
       {controls.includes("color") && (
         <ControlSection>
-          <div className="control-row">
-            <span className="control-label">{t("control.color")}</span>
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-              onBlur={() => send("setColor", hexToDeviceColor(color))}
-            />
-          </div>
+          <ColorInput
+            value={color}
+            onChange={setColor}
+            onCommit={() => send("setColor", hexToDeviceColor(color))}
+          />
         </ControlSection>
       )}
 
       {controls.includes("colorTemp") && (
         <ControlSection>
-          <Slider
-            label={t("control.colorTemperature")}
-            valueLabel={`${colorTemp}K`}
-            min={2700}
-            max={6500}
-            step={100}
+          <ColorTempSlider
             value={colorTemp}
             disabled={sending}
             onChange={setColorTemp}
@@ -408,7 +401,7 @@ export function PhysicalControls({
           </ButtonSection>
           <ToggleRow
             title={t("control.childLock")}
-            on={childLockOf(status)}
+            on={flagOf(status?.childLock)}
             onSelect={(on) => send("childLock", on ? "on" : "off")}
             disabled={sending}
           />

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { t } from "../i18n";
 import type { DeviceStatus } from "../types";
 
 /** Send a command to a device (parameter/commandType default to "default"/"command"). */
@@ -94,6 +95,18 @@ const SLIDER_KEYS = new Set([
   "PageDown",
 ]);
 
+interface SliderProps {
+  label: string;
+  valueLabel: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  onChange: (value: number) => void;
+  onCommit: () => void;
+  disabled?: boolean;
+}
+
 export function Slider({
   label,
   valueLabel,
@@ -104,17 +117,7 @@ export function Slider({
   onChange,
   onCommit,
   disabled = false,
-}: {
-  label: string;
-  valueLabel: string;
-  min: number;
-  max: number;
-  step?: number;
-  value: number;
-  onChange: (value: number) => void;
-  onCommit: () => void;
-  disabled?: boolean;
-}) {
+}: SliderProps) {
   const [dragging, setDragging] = useState(false);
   const endDrag = () => {
     setDragging(false);
@@ -143,6 +146,43 @@ export function Slider({
         onKeyUp={(e) => {
           if (SLIDER_KEYS.has(e.key)) onCommit();
         }}
+      />
+    </div>
+  );
+}
+
+export function ColorTempSlider(
+  props: Pick<SliderProps, "value" | "onChange" | "onCommit" | "disabled">,
+) {
+  return (
+    <Slider
+      label={t("control.colorTemperature")}
+      valueLabel={`${props.value}K`}
+      min={2700}
+      max={6500}
+      step={100}
+      {...props}
+    />
+  );
+}
+
+export function ColorInput({
+  value,
+  onChange,
+  onCommit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}) {
+  return (
+    <div className="control-row">
+      <span className="control-label">{t("control.color")}</span>
+      <input
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onCommit}
       />
     </div>
   );

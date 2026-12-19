@@ -1,4 +1,4 @@
-import { getCategory } from "./deviceRegistry";
+import { getCategory, NUMERIC_MODES, type Choice } from "./deviceRegistry";
 import { t } from "./i18n";
 import type { DeviceStatus } from "./types";
 
@@ -17,14 +17,6 @@ const LOWERCASED_FIELDS = [
   "colorLightPower",
 ] as const;
 
-/** Power readings, as the status API names them. */
-const METERING_FIELDS = [
-  "voltage",
-  "power",
-  "usedElectricity",
-  "electricCurrent",
-] as const;
-
 /** Fold the casing of state fields as a status enters the app. Mutates in place. */
 function normalizeStatusCase<T extends Partial<DeviceStatus>>(status: T): T {
   for (const field of LOWERCASED_FIELDS) {
@@ -39,7 +31,10 @@ export function normalizeDeviceStatus<T extends Partial<DeviceStatus>>(status: T
   normalizeStatusCase(status);
   // The Relay Switch 1 cannot meter, and always reports zeros.
   if (status.deviceType === "Relay Switch 1") {
-    for (const field of METERING_FIELDS) delete status[field];
+    delete status.voltage;
+    delete status.power;
+    delete status.usedElectricity;
+    delete status.electricCurrent;
   }
   // Metering devices report watts in `power`; move them to `weight`. Delete, not
   // clear: statuses are spread over one another, and `undefined` would erase one.
@@ -87,39 +82,17 @@ function isEnabled(value: boolean | number | string): boolean {
   return state === "on" || state === "true";
 }
 
-/** The child lock as a boolean, or undefined when unreported. */
-export function childLockOf(status: DeviceStatus | null): boolean | undefined {
-  const lock = status?.childLock;
-  return lock === undefined ? undefined : isEnabled(lock);
+/** A flag as a boolean, or undefined when unreported. */
+export function flagOf(
+  value: boolean | number | string | undefined,
+): boolean | undefined {
+  return value === undefined ? undefined : isEnabled(value);
 }
 
 /** True when anything is on, including a dual light's "partial". */
 export function isAnyPowerOn(status: DeviceStatus | null | undefined): boolean {
   return status?.power === "on" || status?.power === "partial";
 }
-
-/** Labels for the numeric `mode` scales we know; other values are shown as reported. */
-const NUMERIC_MODES: Partial<Record<string, string[]>> = {
-  purifier: ["purifier.normal", "purifier.auto", "purifier.sleep", "purifier.pet"],
-  humidifier2: [
-    "humid.level4",
-    "humid.level3",
-    "humid.level2",
-    "humid.level1",
-    "humid.target",
-    "humid.sleep",
-    "humid.auto",
-    "humid.drying",
-  ],
-  thermostat: [
-    "thermo.schedule",
-    "thermo.manual",
-    "thermo.off",
-    "thermo.eco",
-    "thermo.comfort",
-    "thermo.boost",
-  ],
-};
 
 /** A readable label for `mode`, or null when the device reports none. */
 function modeLabel(status: DeviceStatus): string | null {
@@ -131,12 +104,9 @@ function modeLabel(status: DeviceStatus): string | null {
     const label = t(key);
     return label === key ? mode : label;
   }
-  const category = getCategory(status.deviceType);
-  const labels = NUMERIC_MODES[category];
-  if (!labels) return `${mode}`;
-  // Only the thermostat numbers its modes from zero.
-  const index = category === "thermostat" ? mode : mode - 1;
-  return labels[index] ? t(labels[index]) : `${mode}`;
+  const modes: Partial<Record<string, Choice<number>[]>> = NUMERIC_MODES;
+  const choice = modes[getCategory(status.deviceType)]?.find((m) => m.value === mode);
+  return choice ? t(choice.key) : `${mode}`;
 }
 
 export function formatStatusSummary(status: DeviceStatus | null): string {

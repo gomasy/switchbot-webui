@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
-import { deviceColorToHex, hexToDeviceColor, isAnyPowerOn } from "../status";
+import { deviceColorToHex, flagOf, hexToDeviceColor, isAnyPowerOn } from "../status";
 import {
+  ColorInput,
+  ColorTempSlider,
   ControlSection,
   OnOffButtons,
   PowerToggle,
   Slider,
   type PanelProps,
 } from "./controls";
-
-/** Whether one of the two light channels is on, or undefined before it loads. */
-function channelOn(power: string | undefined): boolean | undefined {
-  return power === undefined ? undefined : power === "on";
-}
 
 /**
  * RGBICWW Ceiling Light, which drives a white main light and a color accent
@@ -46,7 +43,7 @@ export function DualLightControls({ status, send, sending }: PanelProps) {
 
       <ControlSection title={t("control.mainLight")}>
         <OnOffButtons
-          on={channelOn(status?.mainLightPower)}
+          on={flagOf(status?.mainLightPower)}
           onSelect={(on) => send(on ? "turnOnMainLight" : "turnOffMainLight")}
           disabled={sending}
         />
@@ -60,12 +57,7 @@ export function DualLightControls({ status, send, sending }: PanelProps) {
           onChange={setMainBrightness}
           onCommit={() => send("setMainLightBrightness", mainBrightness)}
         />
-        <Slider
-          label={t("control.colorTemperature")}
-          valueLabel={`${mainColorTemp}K`}
-          min={2700}
-          max={6500}
-          step={100}
+        <ColorTempSlider
           value={mainColorTemp}
           disabled={sending}
           onChange={setMainColorTemp}
@@ -75,7 +67,7 @@ export function DualLightControls({ status, send, sending }: PanelProps) {
 
       <ControlSection title={t("control.colorLight")}>
         <OnOffButtons
-          on={channelOn(status?.colorLightPower)}
+          on={flagOf(status?.colorLightPower)}
           onSelect={(on) => send(on ? "turnOnColorLight" : "turnOffColorLight")}
           disabled={sending}
         />
@@ -89,15 +81,11 @@ export function DualLightControls({ status, send, sending }: PanelProps) {
           onChange={setColorBrightness}
           onCommit={() => send("setColorLightBrightness", colorBrightness)}
         />
-        <div className="control-row">
-          <span className="control-label">{t("control.color")}</span>
-          <input
-            type="color"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            onBlur={() => send("setColorLightRGB", hexToDeviceColor(color))}
-          />
-        </div>
+        <ColorInput
+          value={color}
+          onChange={setColor}
+          onCommit={() => send("setColorLightRGB", hexToDeviceColor(color))}
+        />
       </ControlSection>
     </>
   );

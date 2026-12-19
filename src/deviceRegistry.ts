@@ -324,15 +324,43 @@ export const LIGHT_EFFECTS = [
   "cherryBlossom",
 ] as const;
 
-export interface FanOption {
-  value: string;
+export interface Choice<T> {
+  value: T;
   /** i18n key for the label. */
   key: string;
 }
 
+/** The `mode` integers of these categories, in display order. */
+export const NUMERIC_MODES = {
+  purifier: [
+    { value: 1, key: "purifier.normal" },
+    { value: 2, key: "purifier.auto" },
+    { value: 3, key: "purifier.sleep" },
+    { value: 4, key: "purifier.pet" },
+  ],
+  humidifier2: [
+    { value: 4, key: "humid.level1" },
+    { value: 3, key: "humid.level2" },
+    { value: 2, key: "humid.level3" },
+    { value: 1, key: "humid.level4" },
+    { value: 5, key: "humid.target" },
+    { value: 6, key: "humid.sleep" },
+    { value: 7, key: "humid.auto" },
+    { value: 8, key: "humid.drying" },
+  ],
+  thermostat: [
+    { value: 0, key: "thermo.schedule" },
+    { value: 1, key: "thermo.manual" },
+    { value: 2, key: "thermo.off" },
+    { value: 3, key: "thermo.eco" },
+    { value: 4, key: "thermo.comfort" },
+    { value: 5, key: "thermo.boost" },
+  ],
+} satisfies Partial<Record<DeviceCategory, Choice<number>[]>>;
+
 export interface FanProfile {
-  modes: FanOption[];
-  nightLight: FanOption[];
+  modes: Choice<string>[];
+  nightLight: Choice<string>[];
 }
 
 /** Wind modes and nightlight levels differ between circulator fan generations. */
@@ -408,7 +436,6 @@ export function getRemoteProfile(remoteType: string): RemoteProfile {
   return { kind: "unknown", diy };
 }
 
-/** Return deviceType for physical devices, remoteType for infrared devices. */
 export function getTypeLabel(device: Device | InfraredDevice): string {
   return "remoteType" in device ? device.remoteType : device.deviceType;
 }

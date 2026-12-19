@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { getFanProfile } from "../deviceRegistry";
+import { getFanProfile, NUMERIC_MODES, type Choice } from "../deviceRegistry";
 import { t } from "../i18n";
-import { childLockOf } from "../status";
+import { flagOf } from "../status";
 import type { DeviceStatus } from "../types";
 import {
   ControlSection,
@@ -16,13 +16,8 @@ function numericMode(status: DeviceStatus | null): number | undefined {
   return typeof status?.mode === "number" ? status.mode : undefined;
 }
 
-const purifierModes = () =>
-  [
-    { value: 1, label: t("purifier.normal") },
-    { value: 2, label: t("purifier.auto") },
-    { value: 3, label: t("purifier.sleep") },
-    { value: 4, label: t("purifier.pet") },
-  ] as const;
+const toOptions = <T,>(choices: Choice<T>[]) =>
+  choices.map(({ value, key }) => ({ value, label: t(key) }));
 
 const purifierFanGears = () =>
   [
@@ -36,7 +31,6 @@ export function PurifierControls({ status, send, sending }: PanelProps) {
   const [fanGear, setFanGear] = useState(1);
   const mode = numericMode(status);
 
-  // fanGear is rejected outside normal mode, so only send it there.
   const sendMode = (next: number, gear = fanGear) =>
     send("setMode", next === 1 ? { mode: 1, fanGear: gear } : { mode: next });
 
@@ -44,7 +38,7 @@ export function PurifierControls({ status, send, sending }: PanelProps) {
     <>
       <ControlSection title={t("control.mode")}>
         <SegmentControl
-          options={purifierModes()}
+          options={toOptions(NUMERIC_MODES.purifier)}
           value={mode}
           onSelect={sendMode}
           disabled={sending}
@@ -65,7 +59,7 @@ export function PurifierControls({ status, send, sending }: PanelProps) {
       )}
       <ToggleRow
         title={t("control.childLock")}
-        on={childLockOf(status)}
+        on={flagOf(status?.childLock)}
         onSelect={(on) => send("setChildLock", on ? 1 : 0)}
         disabled={sending}
       />
@@ -73,23 +67,8 @@ export function PurifierControls({ status, send, sending }: PanelProps) {
   );
 }
 
-/**
- * Evaporative Humidifier ("Humidifier2"): a mode enum that mixes fixed output
- * levels with automatic modes, plus a target only the humidity mode uses.
- */
+/** Humidifier2's mode that uses the target humidity. */
 const HUMIDITY_MODE = 5;
-
-const humidifierModes = () =>
-  [
-    { value: 4, label: t("humid.level1") },
-    { value: 3, label: t("humid.level2") },
-    { value: 2, label: t("humid.level3") },
-    { value: 1, label: t("humid.level4") },
-    { value: HUMIDITY_MODE, label: t("humid.target") },
-    { value: 6, label: t("humid.sleep") },
-    { value: 7, label: t("humid.auto") },
-    { value: 8, label: t("humid.drying") },
-  ] as const;
 
 export function Humidifier2Controls({ status, send, sending }: PanelProps) {
   const [target, setTarget] = useState(50);
@@ -102,7 +81,7 @@ export function Humidifier2Controls({ status, send, sending }: PanelProps) {
     <>
       <ControlSection title={t("control.mode")}>
         <SegmentControl
-          options={humidifierModes()}
+          options={toOptions(NUMERIC_MODES.humidifier2)}
           value={mode}
           onSelect={sendMode}
           disabled={sending}
@@ -124,7 +103,7 @@ export function Humidifier2Controls({ status, send, sending }: PanelProps) {
       )}
       <ToggleRow
         title={t("control.childLock")}
-        on={childLockOf(status)}
+        on={flagOf(status?.childLock)}
         onSelect={(on) => send("setChildLock", on)}
         disabled={sending}
       />
@@ -132,19 +111,9 @@ export function Humidifier2Controls({ status, send, sending }: PanelProps) {
   );
 }
 
-const thermostatModes = () =>
-  [
-    { value: 0, label: t("thermo.schedule") },
-    { value: 1, label: t("thermo.manual") },
-    { value: 3, label: t("thermo.eco") },
-    { value: 4, label: t("thermo.comfort") },
-    { value: 5, label: t("thermo.boost") },
-  ] as const;
+// Mode 2 (off) is left to turnOff.
+const THERMOSTAT_MODES = NUMERIC_MODES.thermostat.filter((m) => m.value !== 2);
 
-/**
- * Smart Radiator Thermostat. Mode 2 is "power off", which turnOff already
- * covers, so it is left out of the mode row.
- */
 export function ThermostatControls({ status, send, sending }: PanelProps) {
   const [temperature, setTemperature] = useState(20);
   const mode = numericMode(status);
@@ -158,7 +127,7 @@ export function ThermostatControls({ status, send, sending }: PanelProps) {
     <>
       <ControlSection title={t("control.mode")}>
         <SegmentControl
-          options={thermostatModes()}
+          options={toOptions(THERMOSTAT_MODES)}
           value={mode}
           onSelect={(next) => send("setMode", next)}
           disabled={sending}
@@ -199,7 +168,7 @@ export function WindControls({
     <>
       <ControlSection title={t("control.mode")}>
         <SegmentControl
-          options={profile.modes.map((m) => ({ value: m.value, label: t(m.key) }))}
+          options={toOptions(profile.modes)}
           value={mode}
           onSelect={(next) => send("setWindMode", next)}
           disabled={sending}
@@ -219,26 +188,19 @@ export function WindControls({
       </ControlSection>
       <ToggleRow
         title={t("status.oscillation")}
-        on={status?.oscillation ? status.oscillation === "on" : undefined}
+        on={flagOf(status?.oscillation)}
         onSelect={(on) => send("setOscillation", on ? "on" : "off")}
         disabled={sending}
       />
       <ToggleRow
         title={t("status.verticalOscillation")}
-        on={
-          status?.verticalOscillation
-            ? status.verticalOscillation === "on"
-            : undefined
-        }
+        on={flagOf(status?.verticalOscillation)}
         onSelect={(on) => send("setVerticalOscillation", on ? "on" : "off")}
         disabled={sending}
       />
       <ControlSection title={t("control.nightLight")}>
         <SegmentControl
-          options={profile.nightLight.map((n) => ({
-            value: n.value,
-            label: t(n.key),
-          }))}
+          options={toOptions(profile.nightLight)}
           value={status?.nightStatus}
           onSelect={(next) => send("setNightLightMode", next)}
           disabled={sending}
