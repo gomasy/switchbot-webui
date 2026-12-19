@@ -180,7 +180,7 @@ export function ThermostatControls({ status, send, sending }: PanelProps) {
   );
 }
 
-/** Circulator fans: wind mode, stepless speed and a nightlight. */
+/** Circulator fans: wind mode, stepless speed, oscillation and a nightlight. */
 export function WindControls({
   deviceType,
   status,
@@ -217,6 +217,22 @@ export function WindControls({
           onCommit={() => send("setWindSpeed", speed)}
         />
       </ControlSection>
+      <ToggleRow
+        title={t("status.oscillation")}
+        on={status?.oscillation ? status.oscillation === "on" : undefined}
+        onSelect={(on) => send("setOscillation", on ? "on" : "off")}
+        disabled={sending}
+      />
+      <ToggleRow
+        title={t("status.verticalOscillation")}
+        on={
+          status?.verticalOscillation
+            ? status.verticalOscillation === "on"
+            : undefined
+        }
+        onSelect={(on) => send("setVerticalOscillation", on ? "on" : "off")}
+        disabled={sending}
+      />
       <ControlSection title={t("control.nightLight")}>
         <SegmentControl
           options={profile.nightLight.map((n) => ({

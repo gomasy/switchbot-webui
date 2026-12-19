@@ -189,7 +189,8 @@ const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["humidifier2"], "humidifier2"],
   [["humidifier"], "humidifier"],
   [["purifier"], "purifier"],
-  [["circulator"], "circulatorFan"],
+  // The Standing Circulator Fan reports itself as "Standing Fan".
+  [["circulator", "standing fan"], "circulatorFan"],
   [["fan"], "fan"],
   [["art frame"], "artFrame"],
   [["weather station", "weatherstation"], "weatherStation"],
