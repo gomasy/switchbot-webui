@@ -37,6 +37,7 @@ export type DeviceCategory =
   | "artFrame"
   | "weatherStation"
   | "companion"
+  | "finderCard"
   | "sensorOnly"
   | "airConditioner"
   | "tv"
@@ -116,6 +117,8 @@ const CATEGORIES: Record<DeviceCategory, CategoryInfo> = {
   artFrame: { icon: "🖼️", controls: ["artFrame"] },
   weatherStation: { icon: "🌤️", controls: ["weatherText"] },
   companion: { icon: "🐾", controls: ["companion"] },
+  // Listed by the API, but with an empty status and no commands.
+  finderCard: { icon: "💳", controls: [] },
   // Devices the API reports status for but accepts no commands from.
   sensorOnly: { icon: "📊", controls: [] },
   // Infrared remote types: their commands come from IrControls, not from here.
@@ -163,7 +166,8 @@ const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["doorbell"], "doorbell"],
   [["water detector", "water leak"], "water"],
   [["solar pan/tilt cam"], "motionCamera"],
-  [["cam"], "camera"],
+  // The Outdoor Pan/Tilt Cam 3K reports itself as "Outdoor PTC 3K".
+  [["cam", "ptc"], "camera"],
   [["remote"], "remote"],
   [["hub"], "hub"],
   [["bot"], "bot"],
@@ -195,6 +199,7 @@ const CATEGORY_PATTERNS: [string[], DeviceCategory][] = [
   [["art frame"], "artFrame"],
   [["weather station", "weatherstation"], "weatherStation"],
   [["kata"], "companion"],
+  [["finder card"], "finderCard"],
   [["air conditioner"], "airConditioner"],
   [["speaker"], "speaker"],
   [["water heater"], "waterHeater"],
@@ -217,6 +222,8 @@ export function getDeviceIcon(deviceType: string | undefined): string {
 }
 
 export function getControls(deviceType: string): ControlKind[] {
+  // The devices listed without a type (a camera, a doorbell monitor) take no commands.
+  if (!deviceType) return [];
   const controls = CATEGORIES[getCategory(deviceType)].controls;
   return matchesModel(deviceType, LIGHT_EFFECT_MODELS)
     ? [...controls, "lightEffect"]

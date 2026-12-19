@@ -1,6 +1,7 @@
 export interface Device {
   deviceId: string;
   deviceName: string;
+  /** "" for the cameras and doorbell monitors listed without a type. */
   deviceType: string;
   enableCloudService: boolean;
   hubDeviceId: string;

@@ -63,8 +63,11 @@ function post<T>(path: string, body?: unknown) {
   });
 }
 
-export function getDevices() {
-  return request<DeviceListBody>("/v1.1/devices");
+export async function getDevices() {
+  const res = await request<DeviceListBody>("/v1.1/devices");
+  // Some cameras and doorbell monitors are listed without a type.
+  for (const device of res.body?.deviceList ?? []) device.deviceType ??= "";
+  return res;
 }
 
 export async function getDeviceStatus(deviceId: string) {
